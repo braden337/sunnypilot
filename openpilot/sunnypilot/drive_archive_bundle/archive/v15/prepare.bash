@@ -25,9 +25,9 @@ if [[ ! -x "$root/bin/ffmpeg" || ! -x "$root/bin/ffprobe" ]]; then
     install -m 700 "$work/$asset/bin/ffmpeg" "$work/$asset/bin/ffprobe" "$root/bin"
 fi
 
-if ! PYTHONPATH="$root/deps" "$python" -c 'import PIL, google_auth_oauthlib.flow, tzfpy'; then
+if ! PYTHONPATH="$root/deps" "$python" -c 'import PIL, google.auth.transport.requests, google.oauth2.credentials, tzfpy'; then
     "$python" -m pip install --disable-pip-version-check --no-input --upgrade \
-        --target "$root/deps" 'Pillow==13.0.0' 'google-auth-oauthlib==1.6.0' 'tzfpy==2.2.0'
+        --target "$root/deps" 'Pillow==13.0.0' 'google-auth[requests]==2.63.7' 'tzfpy==2.2.0'
 fi
 
 # Rebuild when the adapter sources or linked AGNOS FFmpeg libraries change.

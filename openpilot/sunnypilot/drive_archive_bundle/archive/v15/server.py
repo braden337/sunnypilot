@@ -24,10 +24,11 @@ import pipeline
 import parallel_upload
 import geography
 from offline_roads import OfflineRoadTiles
-from youtube_auth import YouTubeAuth, Credentials
+from google.oauth2.credentials import Credentials
+from youtube_auth import YouTubeAuth
 from hardware import CODEC, media_source, offroad
 from power import performance_lease
-from openpilot.sunnypilot.system.drive_archive_auth import save_device_client
+from openpilot.sunnypilot.system.drive_archive_auth import device_client_status, save_device_client
 
 
 def local_command(host):
@@ -122,7 +123,7 @@ class Archive(v14.Archive):
     def snapshot(self):
         result=super().snapshot()
         result.update(archive_version="v15", offroad=offroad(),
-                      device_client_configured=(ROOT / "state" / "device-client.json").is_file())
+                      device_client_status=device_client_status(ROOT / "state" / "device-client.json"))
         return result
 
     def refresh(self):
@@ -140,11 +141,11 @@ def recover_offroad(client,route,settings,host,directory,title,report,pause,stor
 
 
 class DeviceYouTubeAuth(YouTubeAuth):
-    def __init__(self, client, url):
+    def __init__(self):
         store = FileAuthorization(ROOT / "state" / "youtube-auth.json")
         self.device_authorization = store.path
         self.authorization_identity = None
-        super().__init__(client, url, store=store)
+        super().__init__(store=store)
         self.sync_device_authorization()
 
     def sync_device_authorization(self):

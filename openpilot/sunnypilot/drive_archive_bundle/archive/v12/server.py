@@ -12,7 +12,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import threading
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 import uuid
 import webbrowser
 
@@ -302,7 +302,7 @@ def hardware_available():
 class Archive(v09.Archive):
     catalog_class = GeoCatalog
 
-    def __init__(self, host, state_dir, interval, client, url):
+    def __init__(self, host, state_dir, interval):
         super().__init__(host, state_dir, interval)
         self.store = Store(state_dir)
         self.catalog = self.catalog_class(host, state_dir, self.store)
@@ -318,7 +318,7 @@ class Archive(v09.Archive):
             stored = dict(stored, loop_title="Cruise")
         self.settings = self.validate_preferences(stored, self.places)
         self.store.put_many({"settings":self.settings, "cruise_naming_version":1})
-        self.auth = YouTubeAuth(client, url)
+        self.auth = YouTubeAuth()
         self.hardware_ready = hardware_available()
         self.uploads = UploadJobs(self, self.auth, state_dir, self.store)
 
@@ -414,24 +414,8 @@ def handler_for(app, port, bind="127.0.0.1"):
             self.end_headers()
             self.wfile.write(content)
 
-        def redirect_home(self):
-            self.send_response(303)
-            self.send_header("Location", "/")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path == "/oauth/callback":
-                if not self.authorize():
-                    return
-                try:
-                    app.auth.complete(parse_qs(urlsplit(self.path).query))
-                except AuthError as error:
-                    app.auth.set_error(str(error))
-                self.redirect_home()
-                return
             assets = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                       "/app.js": ("app.js", "text/javascript"),
                       "/leaflet.js": ("vendor/leaflet.js", "text/javascript"),
@@ -445,7 +429,7 @@ def handler_for(app, port, bind="127.0.0.1"):
             super().do_GET()
 
         def do_POST(self):
-            if self.path not in ("/api/youtube/connect", "/api/youtube/disconnect", "/api/upload", "/api/upload/action", "/api/places"):
+            if self.path not in ("/api/youtube/disconnect", "/api/upload", "/api/upload/action", "/api/places"):
                 super().do_POST()
                 return
             if not self.authorize():
@@ -466,10 +450,6 @@ def handler_for(app, port, bind="127.0.0.1"):
                     self.reply(200,{"job":app.uploads.action(data)})
                 elif app.uploads.active():
                     raise ValueError("Wait for the current upload to finish before changing accounts.")
-                elif self.path == "/api/youtube/connect":
-                    if self.connection.getsockname()[0] != "127.0.0.1":
-                        raise ValueError("Connect YouTube from the Mac at http://127.0.0.1:" + str(port) + "/youtube.")
-                    self.reply(200, {"url": app.auth.begin()})
                 else:
                     app.auth.disconnect()
                     self.reply(200, {"youtube": app.auth.snapshot()})
@@ -480,15 +460,6 @@ def handler_for(app, port, bind="127.0.0.1"):
     return Handler
 
 
-def client_path(requested):
-    if requested:
-        if not requested.is_file():
-            raise ValueError("The specified OAuth client JSON does not exist.")
-        return requested
-    candidates = list(PROJECT.glob("client_secret*.json"))
-    return candidates[0] if len(candidates) == 1 else None
-
-
 def main(frontend_handler=None, version="v12", archive_factory=None, default_bind="127.0.0.1"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", help="SSH user@host, defaults to comma.fish")
@@ -497,7 +468,6 @@ def main(frontend_handler=None, version="v12", archive_factory=None, default_bin
     parser.add_argument("--interval", type=int, default=60)
     parser.add_argument("--no-open", action="store_true")
     parser.add_argument("--state-dir", type=Path, default=PROJECT / ".comma-archive")
-    parser.add_argument("--client", type=Path, help="Google Desktop OAuth client JSON")
     parser.add_argument("--list-v11-uploads", action="store_true", help="List older local upload records")
     parser.add_argument("--forget-v11", metavar="JOB_OR_ROUTE", help="Discard matching local v11 upload records and fragments while v11 is stopped")
     parser.add_argument("--refresh-locations", action="store_true", help="Refresh the v12 location catalog without starting uploads")
@@ -573,7 +543,7 @@ def main(frontend_handler=None, version="v12", archive_factory=None, default_bin
     lock_file=(args.state_dir/"v12.lock").open("a")
     try:fcntl.flock(lock_file,fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:parser.exit(1,"Another v12 archive is already running.\n")
-    app = (archive_factory or Archive)(host, args.state_dir, args.interval, client_path(args.client), url)
+    app = (archive_factory or Archive)(host, args.state_dir, args.interval)
     bind = str(args.bind)
     browser_url = url if bind in {"0.0.0.0", "127.0.0.1"} else f"http://{bind}:{args.port}"
     bind_handler = (frontend_handler or handler_for)(app, args.port, bind)
