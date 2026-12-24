@@ -408,14 +408,12 @@ function renderUpload() {
       status.textContent = 'Incomplete · ' + status.textContent;
     }
   }
-  $('youtube-connect').disabled = !youtube.configured || !!(running && !['waiting','queued'].includes(running.state)) || state.busy;
-  $('youtube-connect').hidden = !!connected;
   $('youtube-disconnect').hidden = !connected;
   $('youtube-disconnect').disabled = !!(running && !['waiting','queued'].includes(running.state)) || state.busy;
   $('youtube-status').textContent = connected
-    ? 'Connected to ' + youtube.channel.name + (youtube.persistent ? ' · Saved in Keychain' : ' · Session only') +
+    ? 'Connected to ' + youtube.channel.name + (youtube.persistent ? ' · Saved on the device' : ' · Session only') +
       (youtube.message && youtube.message !== 'YouTube connected.' ? ' · ' + youtube.message : '')
-    : youtube.message || (youtube.configured === false ? 'Desktop OAuth client JSON not found.' : 'Connect your channel to upload private videos.');
+    : youtube.message || 'Connect your channel from Archive on the 3X.';
   const routeJobs = jobs.filter(job => job.route === route?.id &&
     (!youtube.channel || job.channel.id === youtube.channel.id));
   const uploadedVersions = routeJobs.filter(job => job.state === 'uploaded' && job.video_id);
@@ -528,18 +526,6 @@ function renderUploadHistory(versions) {
 }
 
 $('upload-title').addEventListener('input', renderUpload);
-$('youtube-connect').addEventListener('click', async () => {
-  state.busy = true;
-  renderUpload();
-  try {
-    const result = await request('/api/youtube/connect', {});
-    window.location.assign(result.url);
-  } catch (error) {
-    $('youtube-status').textContent = error.message;
-    state.busy = false;
-    $('youtube-connect').disabled = false;
-  }
-});
 $('youtube-disconnect').addEventListener('click', async () => {
   state.busy = true;
   renderUpload();

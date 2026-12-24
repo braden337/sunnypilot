@@ -1,4 +1,5 @@
 """Google limited-input authorization for the local archive."""
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,29 @@ def limited_input_client(data):
   return {"client_id": client_id, "client_secret": secret}
 
 
+def device_client_status(path=CLIENT):
+  try:
+    raw = path.read_bytes()
+    limited_input_client(json.loads(raw))
+  except FileNotFoundError:
+    return "missing"
+  except (OSError, ValueError):
+    return "invalid"
+  try:
+    if path.with_suffix(".rejected").read_text() == sha256(raw).hexdigest():
+      return "invalid"
+  except OSError:
+    pass
+  return "ready"
+
+
+def reject_device_client(raw):
+  marker = CLIENT.with_suffix(".rejected")
+  fd = os.open(marker, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+  with os.fdopen(fd, "w") as out:
+    out.write(sha256(raw).hexdigest())
+
+
 def save_device_client(data, path=CLIENT):
   client = limited_input_client(data)
   path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -50,6 +74,7 @@ def save_device_client(data, path=CLIENT):
       out.flush()
       os.fsync(out.fileno())
     temporary.replace(path)
+    path.with_suffix(".rejected").unlink(missing_ok=True)
   finally:
     if temporary is not None:
       temporary.unlink(missing_ok=True)
@@ -57,16 +82,21 @@ def save_device_client(data, path=CLIENT):
 
 def authorize(publish, cancel, allowed):
   try:
-    if not allowed() or AUTH.exists() or not CLIENT.is_file():
+    if not allowed() or AUTH.exists() or device_client_status(CLIENT) != "ready":
       return
-    client = limited_input_client(json.loads(CLIENT.read_text()))
+    raw = CLIENT.read_bytes()
+    client = limited_input_client(json.loads(raw))
     client_id = client["client_id"]
     secret = client["client_secret"]
     with requests.Session() as session:
       response = session.post("https://oauth2.googleapis.com/device/code",
                               data={"client_id": client_id, "scope": SCOPE}, timeout=8)
-      response.raise_for_status()
       device = response.json()
+      if device.get("error") in ("invalid_client", "unauthorized_client"):
+        reject_device_client(raw)
+        publish(("invalid_client",))
+        return
+      response.raise_for_status()
       url = device["verification_url"]
       parsed = urlsplit(url)
       if parsed.scheme != "https" or parsed.netloc not in {"www.google.com", "google.com", "accounts.google.com"}:
@@ -78,6 +108,10 @@ def authorize(publish, cancel, allowed):
         token = session.post(TOKEN, data={"client_id": client_id, "client_secret": secret,
                              "device_code": device["device_code"],
                              "grant_type": "urn:ietf:params:oauth:grant-type:device_code"}, timeout=8).json()
+        if token.get("error") in ("invalid_client", "unauthorized_client"):
+          reject_device_client(raw)
+          publish(("invalid_client",))
+          return
         if token.get("error") in ("authorization_pending", "slow_down"):
           interval += 5 if token["error"] == "slow_down" else 0
           continue
