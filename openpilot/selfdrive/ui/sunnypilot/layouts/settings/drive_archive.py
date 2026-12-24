@@ -6,7 +6,7 @@ import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.common.qrcode import make_texture
-from openpilot.sunnypilot.system.drive_archive_auth import AUTH, CLIENT, authorize
+from openpilot.sunnypilot.system.drive_archive_auth import AUTH, CLIENT, archive_enabled, authorize, set_archive_enabled
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp
 from openpilot.system.ui.widgets import Widget
@@ -23,9 +23,9 @@ class DriveArchiveLayout(Widget):
     self._worker = None
     self._qr = None
     self._scroller = Scroller([
-      toggle_item_sp(param="DriveArchiveEnabled", title=lambda: tr("Automatic YouTube Archival"),
+      toggle_item_sp(initial_state=archive_enabled(), callback=set_archive_enabled, title=lambda: tr("Automatic YouTube Archival"),
                      description=lambda: tr("Upload privately while parked on unmetered Wi-Fi."),
-                     enabled=AUTH.is_file),
+                     enabled=lambda: AUTH.is_file() or archive_enabled()),
       button_item(lambda: tr("YouTube"), lambda: tr("Connect"), callback=self._connect,
                   enabled=lambda: not AUTH.exists() and CLIENT.is_file()
                   and (self._worker is None or not self._worker.is_alive())),
