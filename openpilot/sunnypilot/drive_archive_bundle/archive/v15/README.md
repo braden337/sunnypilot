@@ -6,7 +6,7 @@ original recordings from `/data/media/0/realdata/`.
 
 ## First start
 
-While the 3X is offroad with ignition off and on unmetered Wi-Fi, open
+With the 3X offroad, on a 5 V supply, and on unmetered Wi-Fi, open
 the web **YouTube** page using the setup QR in the native **Archive** panel.
 Select **Import OAuth client** and choose your Google **TVs and Limited Input
 devices** OAuth client JSON. Use a trusted local network because the archive
@@ -16,7 +16,11 @@ reliable client type marker. Google verifies device-flow compatibility
 when the native panel requests the sign-in code. After importing, open
 **Archive → YouTube → Connect** on the 3X. Enable **Automatic YouTube
 Archival** after connecting. The web UI is available for setup even when
-uploads are disabled.
+uploads are disabled. The app uses the 3X's measured input voltage (4.5–5.5 V)
+to allow the integrated archive service to run. If the voltage is outside
+that range or the reading is unavailable, the service stays stopped.
+Pending jobs resume from their saved checkpoints the next time the
+power and network conditions are met.
 On first start it downloads a checksum-verified ARM64 FFmpeg build and
 installs the pinned direct Python dependencies if needed. It builds the
 codec adapter against the AGNOS FFmpeg libraries. Allow a few minutes for
