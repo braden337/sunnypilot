@@ -26,6 +26,7 @@ from offline_roads import OfflineRoadTiles
 from youtube_auth import YouTubeAuth, Credentials
 from hardware import CODEC, media_source, offroad
 from power import performance_lease
+from openpilot.sunnypilot.system.drive_archive_auth import save_device_client
 
 
 def local_command(host):
@@ -119,7 +120,8 @@ class Archive(v14.Archive):
 
     def snapshot(self):
         result=super().snapshot()
-        result.update(archive_version="v15",offroad=offroad())
+        result.update(archive_version="v15", offroad=offroad(),
+                      device_client_configured=(ROOT / "state" / "device-client.json").is_file())
         return result
 
     def refresh(self):
@@ -136,15 +138,68 @@ def recover_offroad(client,route,settings,host,directory,title,report,pause,stor
     return parallel_upload.recover_upload(client,route,settings,host,directory,title,report,guarded_pause,store,job_id)
 
 
-def authorization(client, url):
-    store = FileAuthorization(ROOT / "state" / "youtube-auth.json")
-    auth = YouTubeAuth(client, url, store=store)
-    # Limited-input credentials must refresh with the scopes actually granted.
-    if auth.credentials is not None:
-        saved = store.read()
-        if saved["credentials"].get("scopes") == ["https://www.googleapis.com/auth/youtube"]:
-            auth.credentials = Credentials.from_authorized_user_info(saved["credentials"])
-    return auth
+class DeviceYouTubeAuth(YouTubeAuth):
+    def __init__(self, client, url):
+        store = FileAuthorization(ROOT / "state" / "youtube-auth.json")
+        self.device_authorization = store.path
+        self.authorization_identity = None
+        super().__init__(client, url, store=store)
+        self.sync_device_authorization()
+
+    def sync_device_authorization(self):
+        with self.lock:
+            try:
+                stat = self.device_authorization.stat()
+                identity = (stat.st_ino, stat.st_mtime_ns)
+                if identity == self.authorization_identity:
+                    return
+                saved = self.store.read()
+                self.credentials = Credentials.from_authorized_user_info(saved["credentials"])
+                self.channel = saved["channel"]
+                self.persisted = True
+                self.message = None
+                self.authorization_identity = identity
+            except FileNotFoundError:
+                self.authorization_identity = None
+            except (OSError, ValueError, KeyError, TypeError):
+                self.message = "Could not load saved YouTube authorization."
+
+    def snapshot(self):
+        self.sync_device_authorization()
+        return super().snapshot()
+
+    def session(self, expected_channel):
+        self.sync_device_authorization()
+        return super().session(expected_channel)
+
+
+def handler_for(app, port, bind):
+    Base = v14.v13.handler_for(app, port, bind)
+
+    class Handler(Base):
+        def do_POST(self):
+            if self.path != "/api/youtube/device-client":
+                return super().do_POST()
+            if not self.authorize():
+                return
+            if (not self.same_origin() or self.client_address[0] != "127.0.0.1"
+                    or self.connection.getsockname()[0] != "127.0.0.1"):
+                self.reply(403, {"error": "Open Archive Settings through the SSH tunnel to import this file."})
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 8192 or self.headers.get_content_type() != "application/json":
+                    raise ValueError("Invalid JSON file.")
+                data = json.loads(self.rfile.read(size))
+                save_device_client(data, ROOT / "state" / "device-client.json")
+            except (ValueError, UnicodeError):
+                self.reply(400, {"error": "Choose a valid TVs and Limited Input devices OAuth client JSON."})
+            except OSError:
+                self.reply(500, {"error": "Could not save the device OAuth client."})
+            else:
+                self.reply(200, {"configured": True})
+
+    return Handler
 
 
 def configure():
@@ -157,13 +212,13 @@ def configure():
     geography.CACHE=ROOT/"state"/"map-cache"
     geography.RoadTiles=OfflineRoadTiles
     backend.hardware_available=lambda: CODEC.is_file() and os.access(CODEC,os.X_OK)
-    backend.YouTubeAuth=authorization
+    backend.YouTubeAuth=DeviceYouTubeAuth
     v14.v13.BUILD=HERE/"frontend"/"build"
 
 
 def main():
     configure()
-    backend.main(frontend_handler=v14.v13.handler_for,version="v15",archive_factory=Archive,default_bind="0.0.0.0")
+    backend.main(frontend_handler=handler_for,version="v15",archive_factory=Archive,default_bind="0.0.0.0")
 
 
 if __name__=="__main__":

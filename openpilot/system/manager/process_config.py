@@ -9,7 +9,6 @@ from openpilot.common.hardware import PC, COMMA_HARDWARE
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 from openpilot.common.hardware.hw import Paths
 
-from openpilot.sunnypilot.system.drive_archive_auth import archive_enabled
 from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
 
 from openpilot.sunnypilot.models.helpers import get_active_model_runner
@@ -173,7 +172,7 @@ procs = [
 procs += [
   # Models
   PythonProcess("drive_archive", "openpilot.sunnypilot.system.drive_archive",
-                lambda started, params, CP: not started and archive_enabled(), enabled=COMMA_HARDWARE),
+                only_offroad, enabled=COMMA_HARDWARE),
   PythonProcess("models_manager", "openpilot.sunnypilot.models.manager", only_offroad),
   NativeProcess("modeld_tinygrad", "openpilot/sunnypilot/modeld_v2", ["./modeld"], and_(only_onroad, is_tinygrad_model)),
   PythonProcess("modeld_warmup", "openpilot.sunnypilot.modeld_v2.warmup", only_offroad),

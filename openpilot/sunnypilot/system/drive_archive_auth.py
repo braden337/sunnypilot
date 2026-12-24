@@ -29,11 +29,37 @@ SCOPE = "https://www.googleapis.com/auth/youtube"
 TOKEN = "https://oauth2.googleapis.com/token"
 
 
+def limited_input_client(data):
+  if not isinstance(data, dict) or not isinstance(client := data.get("installed"), dict):
+    raise ValueError("Choose a Google TVs and Limited Input devices OAuth client JSON.")
+  client_id, secret = client.get("client_id"), client.get("client_secret")
+  if (not isinstance(client_id, str)
+      or not client_id.endswith(".apps.googleusercontent.com") or not isinstance(secret, str) or not secret.strip()):
+    raise ValueError("Choose a Google TVs and Limited Input devices OAuth client JSON.")
+  return {"client_id": client_id, "client_secret": secret}
+
+
+def save_device_client(data, path=CLIENT):
+  client = limited_input_client(data)
+  path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+  temporary = None
+  try:
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+      temporary = Path(out.name)
+      json.dump({"installed": client}, out)
+      out.flush()
+      os.fsync(out.fileno())
+    temporary.replace(path)
+  finally:
+    if temporary is not None:
+      temporary.unlink(missing_ok=True)
+
+
 def authorize(publish, cancel, allowed):
   try:
-    if not allowed() or AUTH.exists():
+    if not allowed() or AUTH.exists() or not CLIENT.is_file():
       return
-    client = json.loads(CLIENT.read_text())["installed"]
+    client = limited_input_client(json.loads(CLIENT.read_text()))
     client_id = client["client_id"]
     secret = client["client_secret"]
     with requests.Session() as session:
@@ -63,7 +89,7 @@ def authorize(publish, cancel, allowed):
         if len(channels) != 1:
           raise ValueError("Expected one channel")
         channel = {"id": channels[0]["id"], "name": channels[0]["snippet"]["title"]}
-        if cancel.is_set() or not allowed():
+        if cancel.is_set() or not allowed() or limited_input_client(json.loads(CLIENT.read_text())) != client:
           return
         with NamedTemporaryFile(mode="w", dir=STATE) as out:
           json.dump({"channel": channel, "credentials": {"refresh_token": token["refresh_token"],

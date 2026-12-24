@@ -16,6 +16,7 @@ PERMIT = STATE / "managed-permit"
 def main():
   params = Params()
   sm = messaging.SubMaster(["deviceState", "pandaStates"])
+  STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
   running = False
   stopping = False
 
@@ -30,23 +31,23 @@ def main():
       sm.update(500)
       device = sm["deviceState"]
       ignition = any(p.ignitionLine or p.ignitionCan for p in sm["pandaStates"])
-      allowed = (archive_enabled() and params.get_bool("IsOffroad")
+      available = (params.get_bool("IsOffroad")
                  and sm.all_checks(["deviceState", "pandaStates"]) and not ignition and not device.started
-                 and str(device.networkType) == "wifi" and not device.networkMetered
-                 and AUTH.is_file())
-      if allowed:
+                 and str(device.networkType) == "wifi" and not device.networkMetered)
+      if available and archive_enabled() and AUTH.is_file():
         temp = PERMIT.with_suffix(".tmp")
         temp.write_text(f"{time.monotonic()}\n")
         os.replace(temp, PERMIT)
+      else:
+        PERMIT.unlink(missing_ok=True)
+      if available:
         if not running:
           running = subprocess.run([str(SERVICE), "managed-start"], timeout=15).returncode == 0
           if not running:
             time.sleep(2)
-      else:
-        PERMIT.unlink(missing_ok=True)
-        if running:
-          subprocess.run([str(SERVICE), "stop"], timeout=15, check=True)
-          running = False
+      elif running:
+        subprocess.run([str(SERVICE), "stop"], timeout=15, check=True)
+        running = False
   finally:
     PERMIT.unlink(missing_ok=True)
     if running:

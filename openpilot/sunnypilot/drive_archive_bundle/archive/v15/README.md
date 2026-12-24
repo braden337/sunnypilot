@@ -6,11 +6,22 @@ original recordings from `/data/media/0/realdata/`.
 
 ## First start
 
-Restore your archive state, or supply a Google TVs and Limited Input devices
-OAuth client at `/data/comma-archive/state/device-client.json` (mode 0600)
-and connect YouTube using the native QR panel. Turn on **Automatic YouTube
-Archival** in the panel. The manager starts the service while the 3X is
-offroad, ignition is off, and fresh device state reports unmetered Wi-Fi.
+While the 3X is offroad with ignition off and on unmetered Wi-Fi, open
+Archive Settings to configure the app. To import a Google **TVs and Limited
+Input devices** OAuth client, first open an SSH tunnel:
+
+```bash
+ssh -N -L 8790:127.0.0.1:8790 comma@COMMA_IP
+```
+
+Open `http://127.0.0.1:8790/settings` and select **YouTube QR sign-in →
+Import OAuth client**. The import stores only the client ID and secret in
+the device's owner-only `state/device-client.json`. The JSON contains no
+reliable client type marker. Google verifies device-flow compatibility
+when the native panel requests the sign-in code. After importing, open
+**Drive Archive → YouTube → Connect** on the 3X. Enable **Automatic YouTube
+Archival** after connecting. The web UI is available for setup even when
+uploads are disabled.
 On first start it downloads a checksum-verified ARM64 FFmpeg build and
 installs the pinned direct Python dependencies if needed. It builds the
 codec adapter against the AGNOS FFmpeg libraries. Allow a few minutes for
