@@ -124,7 +124,7 @@ class SettingsLayoutSP(OP.SettingsLayout):
       PanelType.DISPLAY: PanelInfo(tr_noop("Display"), DisplayLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_display.png"),
       PanelType.OSM: PanelInfo(tr_noop("OSM"), OSMLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_map.png"),
       # PanelType.NAVIGATION: PanelInfo(tr_noop("Navigation"), NavigationLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_map.png"),
-      PanelType.DRIVE_ARCHIVE: PanelInfo(tr_noop("Drive Archive"), DriveArchiveLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_trips.png"),
+      PanelType.DRIVE_ARCHIVE: PanelInfo(tr_noop("Archive"), DriveArchiveLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_archive.png"),
       PanelType.TRIPS: PanelInfo(tr_noop("Trips"), TripsLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_trips.png"),
       PanelType.VEHICLE: PanelInfo(tr_noop("Vehicle"), VehicleLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_vehicle.png"),
       PanelType.FIREHOSE: PanelInfo(tr_noop("Firehose"), FirehoseLayout(), icon="../../sunnypilot/selfdrive/assets/offroad/icon_firehose.png"),
