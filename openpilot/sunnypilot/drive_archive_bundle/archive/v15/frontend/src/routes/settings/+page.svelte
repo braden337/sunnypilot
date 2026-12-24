@@ -1,9 +1,35 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { browser } from '$app/environment';
   import { beforeNavigate } from '$app/navigation';
-  import { archive, selected, saveSettings, duration } from '$lib/archive';
+  import { archive, selected, saveSettings, duration, poll, request } from '$lib/archive';
   import type { Settings } from '$lib/archive';
   let draft=$state<Settings|null>(null), saved=$state(''), message=$state(''), busy=$state(false);
+  let clientFile = $state<File>();
+  let importingClient = $state(false);
+  let clientMessage = $state('');
+  const localImport = browser && ['127.0.0.1', 'localhost'].includes(location.hostname);
+
+  async function importDeviceClient(event: SubmitEvent) {
+    event.preventDefault();
+    if (!clientFile || importingClient) return;
+    const form = event.currentTarget as HTMLFormElement;
+    importingClient = true;
+    clientMessage = '';
+    try {
+      if (clientFile.size > 8192) throw new Error('Choose a JSON file smaller than 8 KiB.');
+      await request('/api/youtube/device-client', JSON.parse(await clientFile.text()));
+      form.reset();
+      clientFile = undefined;
+      await poll();
+      clientMessage = 'Client saved. Open Drive Archive → YouTube → Connect on the 3X to sign in.';
+    } catch (error) {
+      clientMessage = error instanceof SyntaxError ? 'The selected file is not valid JSON.' : String(error);
+    } finally {
+      importingClient = false;
+    }
+  }
+
   const fields=['join_radius','loop_title','description_template','auto_archive'] as const;
   function subset(settings:Settings){return JSON.stringify(Object.fromEntries(fields.map(key=>[key,settings[key]])))}
   $effect(()=>{const incoming=$archive?.settings;if(incoming)untrack(()=>{if(!draft || (subset(draft)===saved && subset(incoming)!==saved)){draft=structuredClone(incoming);saved=subset(incoming)}})});
@@ -20,3 +46,23 @@
 <section class="panel"><h2>YouTube metadata</h2><p class="hint">Titles use named stops joined with +. Cruises include selected areas. Recording date and chapters are generated from the recording.</p><label class="field">Description template<textarea rows="12" maxlength="4000" bind:value={draft.description_template}></textarea></label><p class="hint">{placeholders.map(p=>'{' + p + '}').join(' · ')}</p><div class="divider"><h3>Preview</h3><p><strong>{preview?.title || 'Select a trip'}</strong></p><div class="preview-text">{description()}</div></div></section></div>
 <div class="panel row" style="margin-top:20px"><span class="hint">{message||(dirty?'Unsaved changes':'Saved defaults')}</span><button class="primary" disabled={!dirty||busy} onclick={save}>Save archive settings</button></div>
 {:else}<p>Loading settings…</p>{/if}
+
+{#if $archive?.archive_version === 'v15'}
+  <section class="panel" style="margin-top:20px">
+    <h2>YouTube QR sign-in</h2>
+    <p class="hint">{$archive.device_client_configured ? 'Limited-input client configured.' : 'Import a Google OAuth client for TVs and Limited Input devices to enable Connect on the 3X.'}</p>
+    {#if localImport}
+      <form onsubmit={importDeviceClient}>
+        <label class="field">Limited-input OAuth client JSON
+          <input type="file" accept=".json,application/json" disabled={importingClient}
+                 onchange={event => { clientFile = event.currentTarget.files?.[0]; clientMessage = ''; }}>
+        </label>
+        <button type="submit" class="primary" disabled={!clientFile || importingClient}>{importingClient ? 'Importing…' : 'Import OAuth client'}</button>
+        <p class="hint" role="status">{clientMessage}</p>
+      </form>
+    {:else}
+      <p class="hint">To import over an encrypted connection, run <code>ssh -N -L 8790:127.0.0.1:8790 comma@{browser ? location.hostname : 'COMMA_IP'}</code>
+        and open <a href="http://127.0.0.1:8790/settings">Archive Settings through the tunnel</a>.</p>
+    {/if}
+  </section>
+{/if}
