@@ -1,6 +1,7 @@
 """V15 standalone comma 3X archive server."""
 import base64
 import importlib.util
+from ipaddress import IPv4Address, IPv4Network
 import json
 import os
 from pathlib import Path
@@ -173,6 +174,13 @@ class DeviceYouTubeAuth(YouTubeAuth):
         return super().session(expected_channel)
 
 
+LOCAL_NETWORKS = tuple(map(IPv4Network, ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+
+
+def local_client(address):
+    return any(IPv4Address(address) in network for network in LOCAL_NETWORKS)
+
+
 def handler_for(app, port, bind):
     Base = v14.v13.handler_for(app, port, bind)
 
@@ -182,9 +190,9 @@ def handler_for(app, port, bind):
                 return super().do_POST()
             if not self.authorize():
                 return
-            if (not self.same_origin() or self.client_address[0] != "127.0.0.1"
-                    or self.connection.getsockname()[0] != "127.0.0.1"):
-                self.reply(403, {"error": "Open Archive Settings through the SSH tunnel to import this file."})
+            if (not self.same_origin() or not local_client(self.client_address[0])
+                    or not local_client(self.connection.getsockname()[0])):
+                self.reply(403, {"error": "Open Archive Settings on the 3X’s private LAN address to import this file."})
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))

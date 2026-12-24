@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { browser } from '$app/environment';
   import { beforeNavigate } from '$app/navigation';
   import { archive, selected, saveSettings, duration, poll, request } from '$lib/archive';
   import type { Settings } from '$lib/archive';
@@ -8,7 +7,6 @@
   let clientFile = $state<File>();
   let importingClient = $state(false);
   let clientMessage = $state('');
-  const localImport = browser && ['127.0.0.1', 'localhost'].includes(location.hostname);
 
   async function importDeviceClient(event: SubmitEvent) {
     event.preventDefault();
@@ -51,18 +49,14 @@
   <section class="panel" style="margin-top:20px">
     <h2>YouTube QR sign-in</h2>
     <p class="hint">{$archive.device_client_configured ? 'Limited-input client configured.' : 'Import a Google OAuth client for TVs and Limited Input devices to enable Connect on the 3X.'}</p>
-    {#if localImport}
-      <form onsubmit={importDeviceClient}>
-        <label class="field">Limited-input OAuth client JSON
-          <input type="file" accept=".json,application/json" disabled={importingClient}
-                 onchange={event => { clientFile = event.currentTarget.files?.[0]; clientMessage = ''; }}>
-        </label>
-        <button type="submit" class="primary" disabled={!clientFile || importingClient}>{importingClient ? 'Importing…' : 'Import OAuth client'}</button>
-        <p class="hint" role="status">{clientMessage}</p>
-      </form>
-    {:else}
-      <p class="hint">To import over an encrypted connection, run <code>ssh -N -L 8790:127.0.0.1:8790 comma@{browser ? location.hostname : 'COMMA_IP'}</code>
-        and open <a href="http://127.0.0.1:8790/settings">Archive Settings through the tunnel</a>.</p>
-    {/if}
+    <p class="hint">Import on a trusted local network. The archive page uses HTTP.</p>
+    <form onsubmit={importDeviceClient}>
+      <label class="field">Limited-input OAuth client JSON
+        <input type="file" accept=".json,application/json" disabled={importingClient}
+               onchange={event => { clientFile = event.currentTarget.files?.[0]; clientMessage = ''; }}>
+      </label>
+      <button type="submit" class="primary" disabled={!clientFile || importingClient}>{importingClient ? 'Importing…' : 'Import OAuth client'}</button>
+      <p class="hint" role="status">{clientMessage}</p>
+    </form>
   </section>
 {/if}
