@@ -11,6 +11,12 @@ Description=Offroad drive archive resources
 MemoryAccounting=yes
 MemoryMax=1536M
 SLICE
+        # Shadow AGNOS's service-wide 128 MiB drop-in for this unit only.
+        sudo mkdir -p /run/systemd/system/comma-archive.service.d
+        sudo tee /run/systemd/system/comma-archive.service.d/background.conf >/dev/null <<'LIMIT'
+[Service]
+MemoryMax=1536M
+LIMIT
         sudo tee /run/systemd/system/comma-archive.service >/dev/null <<UNIT
 [Unit]
 Description=Comma 3X private drive archive
@@ -23,7 +29,6 @@ Environment=COMMA_ARCHIVE_MANAGED=1
 ExecStart=/bin/bash "$source_dir/start.bash"
 ExecStopPost=/usr/local/venv/bin/python -B "$source_dir/power.py"
 MemoryAccounting=yes
-MemoryMax=1536M
 Restart=on-failure
 RestartSec=10
 Nice=10
