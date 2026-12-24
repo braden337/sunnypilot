@@ -11,6 +11,7 @@ import raylib_nb as rl
 from openpilot.common.params import Params
 from openpilot.common.qrcode import make_texture
 from openpilot.sunnypilot.system.drive_archive_auth import AUTH, archive_enabled, authorize, device_client_status, set_archive_enabled
+from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp
@@ -32,18 +33,21 @@ class DriveArchiveLayout(Widget):
     self._web_qr = None
     self._web_url = ""
     self._client_status = "missing"
+    self._bench_power = False
     self._next_web_check = 0.0
     self._scroller = Scroller([
       toggle_item_sp(initial_state=archive_enabled(), callback=set_archive_enabled, title=lambda: tr("Automatic YouTube Archival"),
-                     description=lambda: tr("Upload privately while parked on unmetered Wi-Fi."),
+                     description=lambda: tr("Upload privately on 5 V power and unmetered Wi-Fi."),
                      enabled=lambda: AUTH.is_file() or archive_enabled()),
       button_item(lambda: tr("YouTube"), lambda: tr("Connect"), callback=self._connect,
-                  enabled=lambda: not AUTH.exists() and self._client_status == "ready"
+                  enabled=lambda: self._bench_power and not AUTH.exists() and self._client_status == "ready"
                   and (self._worker is None or not self._worker.is_alive())),
       text_item(lambda: tr("Status"), self._status_text),
     ], line_separator=True, spacing=0)
 
   def _status_text(self):
+    if not self._bench_power:
+      return tr("Connect to 5 V power to use Archive")
     if self._client_status != "ready":
       if self._web_url:
         return tr("Finish setup on the web")
@@ -59,7 +63,7 @@ class DriveArchiveLayout(Widget):
     self._cancel = Event()
     self._status = tr("Requesting sign-in code")
     self._worker = Thread(target=authorize, args=(self._events.put, self._cancel,
-                          lambda: Params().get_bool("IsOffroad")), daemon=True)
+                          lambda: Params().get_bool("IsOffroad") and on_bench_power()), daemon=True)
     self._worker.start()
 
   def _clear_sign_in_qr(self):
@@ -90,6 +94,11 @@ class DriveArchiveLayout(Widget):
     if now < self._next_web_check:
       return
     self._next_web_check = now + 1
+    self._bench_power = on_bench_power()
+    if not self._bench_power:
+      self._set_web_url("")
+      self._clear_sign_in_qr()
+      return
     self._client_status = device_client_status()
     url = ""
     try:
