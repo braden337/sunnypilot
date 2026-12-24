@@ -1,20 +1,21 @@
 """Native settings for the offroad drive archive."""
-from ipaddress import IPv4Address
 from fcntl import ioctl
-from socket import AF_INET, SOCK_DGRAM, inet_ntoa, socket
-from time import monotonic
+from ipaddress import IPv4Address
 from queue import Empty, SimpleQueue
+from socket import AF_INET, SOCK_DGRAM, inet_ntoa, socket
 from threading import Event, Thread
+from time import monotonic
 
 import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.common.qrcode import make_texture
 from openpilot.sunnypilot.system.drive_archive_auth import AUTH, archive_enabled, authorize, device_client_status, set_archive_enabled
+from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.lib.multilang import tr
-from openpilot.system.ui.widgets.label import gui_label
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp
 from openpilot.system.ui.widgets import Widget
+from openpilot.system.ui.widgets.label import gui_label
 from openpilot.system.ui.widgets.list_view import button_item, text_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 
@@ -26,11 +27,12 @@ class DriveArchiveLayout(Widget):
     self._events = SimpleQueue()
     self._cancel = Event()
     self._worker = None
-    self._qr = None
-    self._setup_qr = None
-    self._setup_url = ""
+    self._sign_in_qr = None
+    self._sign_in_code = ""
+    self._web_qr = None
+    self._web_url = ""
     self._client_status = "missing"
-    self._next_setup_check = 0.0
+    self._next_web_check = 0.0
     self._scroller = Scroller([
       toggle_item_sp(initial_state=archive_enabled(), callback=set_archive_enabled, title=lambda: tr("Automatic YouTube Archival"),
                      description=lambda: tr("Upload privately while parked on unmetered Wi-Fi."),
@@ -43,7 +45,7 @@ class DriveArchiveLayout(Widget):
 
   def _status_text(self):
     if self._client_status != "ready":
-      if self._setup_url:
+      if self._web_url:
         return tr("Finish setup on the web")
       return tr("Connect to Wi-Fi to finish setup")
     if AUTH.is_file():
@@ -51,7 +53,8 @@ class DriveArchiveLayout(Widget):
     return self._status or tr("Connect YouTube")
 
   def _connect(self):
-    self.hide_event()
+    self._cancel.set()
+    self._clear_sign_in_qr()
     self._events = SimpleQueue()
     self._cancel = Event()
     self._status = tr("Requesting sign-in code")
@@ -59,67 +62,91 @@ class DriveArchiveLayout(Widget):
                           lambda: Params().get_bool("IsOffroad")), daemon=True)
     self._worker.start()
 
+  def _clear_sign_in_qr(self):
+    if self._sign_in_qr is not None:
+      rl.unload_texture(self._sign_in_qr)
+      self._sign_in_qr = None
+    self._sign_in_code = ""
+
   def hide_event(self):
     self._cancel.set()
-    if self._qr is not None:
-      rl.unload_texture(self._qr)
-      self._qr = None
-
-    self._set_setup_url("")
+    self._clear_sign_in_qr()
+    self._set_web_url("")
 
   def show_event(self):
-    self._next_setup_check = 0.0
+    self._next_web_check = 0.0
     self._scroller.show_event()
 
-  def _set_setup_url(self, url):
-    if url == self._setup_url:
+  def _set_web_url(self, url):
+    if url == self._web_url:
       return
-    if self._setup_qr is not None:
-      rl.unload_texture(self._setup_qr)
-    self._setup_qr = make_texture(url) if url else None
-    self._setup_url = url
+    if self._web_qr is not None:
+      rl.unload_texture(self._web_qr)
+    self._web_qr = make_texture(url) if url else None
+    self._web_url = url
 
-  def _check_setup(self):
+  def _check_web_access(self):
     now = monotonic()
-    if now < self._next_setup_check:
+    if now < self._next_web_check:
       return
-    self._next_setup_check = now + 1
+    self._next_web_check = now + 1
     self._client_status = device_client_status()
     url = ""
-    if self._client_status != "ready":
-      try:
-        with socket(AF_INET, SOCK_DGRAM) as sock:
-          # SIOCGIFADDR returns the IPv4 address assigned to the Wi-Fi interface.
-          address = inet_ntoa(ioctl(sock.fileno(), 0x8915, b"wlan0".ljust(40, b"\0"))[20:24])
-        if IPv4Address(address).is_private:
-          url = f"http://{address}:8790/youtube"
-      except OSError:
-        pass
-    self._set_setup_url(url)
+    try:
+      with socket(AF_INET, SOCK_DGRAM) as sock:
+        # SIOCGIFADDR returns the IPv4 address assigned to the Wi-Fi interface.
+        address = inet_ntoa(ioctl(sock.fileno(), 0x8915, b"wlan0".ljust(40, b"\0"))[20:24])
+      if IPv4Address(address).is_private:
+        page = "/youtube" if self._client_status != "ready" else "/trips"
+        url = f"http://{address}:8790{page}"
+    except OSError:
+      pass
+    self._set_web_url(url)
 
   def _render(self, rect):
-    self._check_setup()
+    self._check_web_access()
     try:
       result = self._events.get_nowait()
     except Empty:
       result = None
     if result is not None and not self._cancel.is_set():
       if result[0] == "scan":
-        self._qr = make_texture(result[1])
-        self._status = tr("Scan and enter code") + " " + result[2]
+        self._sign_in_qr = make_texture(result[1])
+        self._sign_in_code = result[2]
+        self._status = tr("Waiting for Google sign-in")
       else:
-        if self._qr is not None:
-          rl.unload_texture(self._qr)
-          self._qr = None
+        self._clear_sign_in_qr()
         self._status = tr("Sign-in ended. Select Connect to try again.")
-    texture = self._qr if self._qr is not None else self._setup_qr
-    height = min(270, rect.height / 2) if texture is not None else 0
-    caption_height = 45 if self._setup_qr is not None else 0
-    qr_y = rect.y + rect.height - height - caption_height
-    self._scroller.render(rl.Rectangle(rect.x, rect.y, rect.width, rect.height - height - caption_height))
-    if texture is not None:
-      rl.draw_texture_ex(texture, rl.Vector2(rect.x + (rect.width - height) / 2, qr_y),
-                         0, height / texture.width, rl.WHITE)
-    if self._setup_qr is not None:
-      caption = rl.Rectangle(rect.x, qr_y + height, rect.width, caption_height)
-      gui_label(caption, self._setup_url, font_size=28)
+
+    signing_in = self._sign_in_qr is not None
+    texture = self._sign_in_qr if signing_in else self._web_qr
+    if texture is None:
+      self._scroller.render(rect)
+      return
+
+    if signing_in:
+      title = tr("Connect YouTube")
+      detail = self._sign_in_code
+    else:
+      title = tr("Finish setup on the web") if self._client_status != "ready" else tr("Open Archive on your phone")
+      detail = self._web_url
+
+    height = min(236, rect.height * 0.32)
+    gap = 24
+    card = rl.Rectangle(rect.x + gap, rect.y + rect.height - height - gap, rect.width - 2 * gap, height)
+    self._scroller.render(rl.Rectangle(rect.x, rect.y, rect.width, max(0, card.y - rect.y - gap)))
+    self._draw_qr_card(card, texture, title, detail, signing_in)
+
+  @staticmethod
+  def _draw_qr_card(rect, texture, title, detail, signing_in):
+    padding = 24
+    qr_size = rect.height - 2 * padding
+    rl.draw_rectangle_rounded(rect, 0.20, 12, rl.Color(28, 28, 28, 255))
+    rl.draw_texture_ex(texture, rl.Vector2(rect.x + padding, rect.y + padding), 0, qr_size / texture.width, rl.WHITE)
+
+    text_x = rect.x + qr_size + 2 * padding + 12
+    text_width = rect.x + rect.width - padding - text_x
+    title_rect = rl.Rectangle(text_x, rect.y + rect.height / 2 - 51, text_width, 48)
+    detail_rect = rl.Rectangle(text_x, rect.y + rect.height / 2 + 3, text_width, 48)
+    gui_label(title_rect, title, font_size=36, font_weight=FontWeight.MEDIUM)
+    gui_label(detail_rect, detail, font_size=36 if signing_in else 30, color=rl.Color(190, 190, 190, 255))
