@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip archive</title>
+  <link rel="stylesheet" href="/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/leaflet.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div>
+        <p class="eyebrow">comma 3X <span>·</span> v12</p>
+        <h1>Trip archive</h1>
+        <p class="summary" id="summary">Discovering drives…</p>
+      </div>
+      <div class="device">
+        <span id="connection"><span class="dot"></span> Connecting</span>
+        <button type="button" id="refresh">Refresh drives</button>
+      </div>
+    </header>
+    <p id="scan-message" role="status" hidden></p>
+    <p id="hardware-message" role="status" hidden></p>
+    <section class="youtube-bar" aria-label="YouTube connection">
+      <div>
+        <h2>YouTube</h2>
+        <p id="youtube-status" class="muted">Checking connection…</p>
+      </div>
+      <div class="youtube-actions">
+        <button type="button" id="youtube-connect" disabled>Connect YouTube</button>
+        <button type="button" id="youtube-disconnect" hidden>Disconnect</button>
+      </div>
+    </section>
+    <div class="workspace">
+      <section class="drives" aria-labelledby="drive-heading">
+        <div class="section-heading">
+          <h2 id="drive-heading">Trips on device</h2>
+          <span class="muted" id="updated"></span>
+        </div>
+        <div class="drive-list" id="drive-list" aria-label="Select a trip"></div>
+        <p id="empty" class="empty">Reading the device’s route catalog…</p>
+        <section class="detail" aria-labelledby="detail-heading">
+          <div class="section-heading">
+            <h2 id="detail-heading">Selected trip</h2>
+            <span id="detail-status" class="route-state"></span>
+          </div>
+          <dl id="detail-list"></dl>
+          <p class="hint" id="detail-note"></p>
+          <ul id="trip-legs" class="upload-history-list"></ul>
+          <div class="upload-form">
+            <label class="field">YouTube video title
+              <input id="upload-title" maxlength="100" type="text" spellcheck="false">
+            </label>
+            <div class="upload-meta"><span>Private</span><span>Not made for kids</span></div>
+            <p class="hint">By clicking ‘upload,’ you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube Terms</a>. Please be sure not to violate others' copyright or privacy rights.</p>
+            <button type="button" id="upload-selected" class="primary" disabled>Upload selected trip</button>
+            <p id="upload-reason" class="hint" role="status"></p>
+          </div>
+          <section id="upload-state" class="upload-state" hidden aria-label="Upload progress">
+            <div class="section-heading"><h2>Upload activity</h2><span class="muted" id="job-state"></span></div>
+            <strong id="job-title"></strong>
+            <p id="job-message" role="status"></p>
+            <progress id="job-progress" max="1" value="0" hidden></progress>
+            <p class="hint" id="job-bytes"></p>
+            <div class="save-row" id="job-actions"></div>
+            <p class="hint" id="job-notes"></p>
+            <a id="job-link" target="_blank" rel="noreferrer" hidden>View on YouTube</a>
+          </section>
+          <section id="upload-history" class="upload-history" aria-labelledby="upload-history-heading" hidden>
+            <div class="section-heading">
+              <h2 id="upload-history-heading">Uploaded versions</h2>
+              <span class="muted" id="upload-history-count"></span>
+            </div>
+            <ul id="upload-history-list" class="upload-history-list"></ul>
+          </section>
+          <details id="local-records" class="upload-history">
+            <summary>Manage local upload records</summary>
+            <p class="hint">Forget individual uploads to make their footage eligible again. Forgetting turns off automatic archival until you re-enable it.</p>
+            <p id="forget-status" class="hint" role="status"></p>
+            <ul id="local-record-list" class="upload-history-list"></ul>
+          </details>
+        </section>
+      </section>
+      <section class="settings" aria-labelledby="settings-heading">
+        <div class="section-heading">
+          <h2 id="settings-heading">Archive defaults</h2>
+          <span class="private"><span class="dot"></span> Private on YouTube</span>
+        </div>
+        <p class="muted next-stage">These settings will be applied to the trip you upload.</p>
+        <details class="locations-settings" open>
+          <summary>Home and saved places</summary>
+          <p class="hint">Select a recorded endpoint or click the map, name the location and set its radius. Mark one saved place as Home to start and end trips. The circles show each place’s coverage.</p>
+          <label class="field">Recorded location
+            <select id="home-point"><option value="">Choose an endpoint</option></select>
+          </label>
+          <div id="places-map" aria-label="Map for selecting home and saved places"></div>
+          <div class="coordinate-fields">
+            <label class="field">Place name <input id="place-name" type="text" maxlength="80" placeholder="Apartment, Sun Wah, 88 Mart"></label>
+            <label class="field">Radius (m) <input id="place-radius" type="number" value="100" min="10" max="2000"></label>
+            <label class="field">Latitude <input id="place-lat" type="number" step="any"></label>
+            <label class="field">Longitude <input id="place-lon" type="number" step="any"></label>
+          </div>
+          <label class="home-check"><input id="place-home" type="checkbox"> This is my home (trip boundary)</label>
+          <div class="save-row"><button id="save-place" type="button" class="primary">Save place</button>
+            <button id="new-place" type="button">New place</button></div>
+          <p id="place-message" class="hint" role="status"></p>
+          <ul id="place-list" class="upload-history-list"></ul>
+        </details>
+        <form id="preferences">
+          <fieldset>
+            <legend>Trip grouping</legend>
+            <label class="field">Stop matching radius (m) <input name="join_radius" type="number" min="10" max="2000"></label>
+            <label class="field">No-stop trip title <input name="loop_title" type="text" maxlength="100" placeholder="Cruise" required></label>
+            <p class="hint" id="home-status">Save a place marked Home to group recorded legs into trips.</p>
+          </fieldset>
+          <label class="field">Video layout
+            <select name="layout">
+              <option value="front">Forward camera with overlays</option>
+              <option value="wide">Wide camera with overlays</option>
+              <option value="grid">Three cameras and telemetry panel</option>
+            </select>
+          </label>
+          <div class="layout-preview" data-layout="front" id="layout-preview" role="img" aria-label="Video layout schematic">
+            <div class="feed wide" data-tile="ecamera"><span>Wide camera</span></div>
+            <div class="feed front" data-tile="fcamera"><span>Forward camera</span></div>
+            <div class="feed driver" data-tile="dcamera"><span>Driver camera</span></div>
+            <div class="overlay" data-tile="telemetry">
+              <span class="overlay-street" data-overlay="street">↑ N · Street</span>
+              <span class="overlay-speed" data-overlay="speed"><strong>72</strong> KM/H</span>
+              <span class="overlay-clock" data-overlay="clock">2026-12-16<br>20:30:36</span>
+              <img class="overlay-logo" data-overlay="logo" src="/comma-mark.png" alt="comma mark">
+            </div>
+          </div>
+          <p id="grid-drag-hint" class="hint" hidden>Drag any camera or the telemetry panel onto another quadrant to swap them.</p>
+          <fieldset id="grid-editor" hidden>
+            <legend>Arrange quadrants</legend>
+            <div class="grid-choices" id="grid-choices"></div>
+            <p class="hint">Choose a tile for each position. Selecting an occupied position swaps the two tiles.</p>
+          </fieldset>
+          <p class="preview-caption">Layout preview · example telemetry</p>
+          <fieldset>
+            <legend>Include in archive</legend>
+            <div class="options">
+              <label><input type="checkbox" name="speed"> Speed</label>
+              <label><input type="checkbox" name="clock"> Local date and time</label>
+              <label><input type="checkbox" name="street"> Street and heading</label>
+              <label><input type="checkbox" name="logo"> Comma logo</label>
+              <label><input type="checkbox" name="audio"> Recorded audio</label>
+            </div>
+          </fieldset>
+          <input name="title_template" type="hidden" value="{start} to {end}">
+          <p class="hint">Trip titles list stops in order using +, with home omitted. Cruises use up to three recorded areas.</p>
+          <div class="title-preview">
+            <span class="muted">YouTube title preview</span>
+            <strong id="title-preview">Select a trip</strong>
+            <span class="muted" id="title-length"></span>
+          </div>
+          <label class="field">Description template
+            <textarea name="description_template" rows="10" maxlength="4000" spellcheck="false"></textarea>
+          </label>
+          <p class="hint">Placeholders <code>{stops}</code> <code>{legs}</code> <code>{date}</code> <code>{time}</code> <code>{start}</code> <code>{end}</code> <code>{route}</code> <code>{duration}</code> <code>{distance}</code> <code>{average_speed}</code> <code>{max_speed}</code> <code>{version}</code> <code>{branch}</code> <code>{commit}</code> <code>{commit_date}</code> <code>{model}</code> · Trip stats and software details are collected from recording logs before upload.</p>
+          <div class="title-preview"><span class="muted">YouTube description preview</span><div id="description-preview" class="description-preview">Select a trip</div></div>
+          <div class="automation">
+            <label><input type="checkbox" name="auto_archive"> Automatically archive eligible trips</label>
+            <p class="hint">Uploads closed trips with at least 60 seconds of retained footage privately, oldest first, while v12 is running. Turning this off stops new automatic jobs; the current job can finish.</p>
+            <p id="auto-status" class="hint" role="status"></p>
+          </div>
+          <div class="save-row">
+            <button type="submit" class="primary" id="save" disabled>Save defaults</button>
+            <span class="muted" id="save-status" role="status"></span>
+          </div>
+        </form>
+      </section>
+    </div>
+    <footer>Location data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> © OpenMapTiles · <a href="https://data.winnipeg.ca/dataset/Neighbourhoods/8k6x-xxsy" target="_blank" rel="noreferrer">City of Winnipeg neighborhood data</a>. Outside Winnipeg, approximate endpoint coordinates and map tile areas are looked up online and cached locally. Time zones are resolved on the Mac.<br>Connecting YouTube accepts the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube Terms of Service</a> and this local app’s <a href="#privacy">privacy information</a>. <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a>.
+    <details id="privacy"><summary>Privacy information</summary><p>The archive uses YouTube API Services to identify your chosen channel and upload selected driving footage to it as a private video. Your authorization is stored in macOS Keychain when available. Drive summaries, settings, upload results and video IDs are stored on this Mac. Camera footage and enabled telemetry are sent to YouTube when you select a trip manually or enable automatic archival. Home and saved place coordinates are stored locally in SQLite. The interactive map downloads map tiles for the displayed area. Disconnect to remove locally stored authorization and request Google revocation. You can also revoke access in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google account permissions</a>.</p></details></footer>
+  </main>
+</body>
+</html>

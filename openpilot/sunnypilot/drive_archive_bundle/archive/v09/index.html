@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drive archive</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div>
+        <p class="eyebrow">comma 3X <span>·</span> v09</p>
+        <h1>Drive archive</h1>
+        <p class="summary" id="summary">Discovering drives…</p>
+      </div>
+      <div class="device">
+        <span id="connection"><span class="dot"></span> Connecting</span>
+        <button type="button" id="refresh">Refresh drives</button>
+      </div>
+    </header>
+    <p id="scan-message" role="status" hidden></p>
+    <div class="workspace">
+      <section class="drives" aria-labelledby="drive-heading">
+        <div class="section-heading">
+          <h2 id="drive-heading">Drives on device</h2>
+          <span class="muted" id="updated"></span>
+        </div>
+        <div class="drive-list" id="drive-list" aria-label="Select a drive"></div>
+        <p id="empty" class="empty">Reading the device’s route catalog…</p>
+      </section>
+      <section class="settings" aria-labelledby="settings-heading">
+        <div class="section-heading">
+          <h2 id="settings-heading">Archive defaults</h2>
+          <span class="private"><span class="dot"></span> Private on YouTube</span>
+        </div>
+        <p class="muted next-stage">YouTube connection and background uploads are planned for the next version.</p>
+        <form id="preferences">
+          <label class="field">Video layout
+            <select name="layout">
+              <option value="front">Forward camera with overlays</option>
+              <option value="wide">Wide camera with overlays</option>
+              <option value="grid">Three cameras and telemetry panel</option>
+            </select>
+          </label>
+          <div class="layout-preview" data-layout="front" id="layout-preview" role="img" aria-label="Video layout schematic">
+            <div class="feed wide"><span>Wide camera</span></div>
+            <div class="feed front"><span>Forward camera</span></div>
+            <div class="feed driver"><span>Driver camera</span></div>
+            <div class="overlay">
+              <span class="overlay-street" data-overlay="street">↑ N · Street</span>
+              <span class="overlay-speed" data-overlay="speed"><strong>72</strong> KM/H</span>
+              <span class="overlay-clock" data-overlay="clock">2026-12-16<br>20:30:36</span>
+              <img class="overlay-logo" data-overlay="logo" src="/comma-mark.png" alt="comma mark">
+            </div>
+          </div>
+          <p class="preview-caption">Layout preview · example telemetry</p>
+          <fieldset>
+            <legend>Include in archive</legend>
+            <div class="options">
+              <label><input type="checkbox" name="speed"> Speed</label>
+              <label><input type="checkbox" name="clock"> Local date and time</label>
+              <label><input type="checkbox" name="street"> Street and heading</label>
+              <label><input type="checkbox" name="logo"> Comma logo</label>
+              <label><input type="checkbox" name="audio"> Recorded audio</label>
+            </div>
+          </fieldset>
+          <label class="field">Title template
+            <input name="title_template" type="text" maxlength="200" required spellcheck="false">
+          </label>
+          <p class="hint">Placeholders <code>{date}</code> <code>{start}</code> <code>{end}</code> <code>{route}</code></p>
+          <div class="title-preview">
+            <span class="muted">YouTube title preview</span>
+            <strong id="title-preview">Select a drive</strong>
+            <span class="muted" id="title-length"></span>
+          </div>
+          <div class="automation">
+            <label><input type="checkbox" name="auto_archive"> Automatically archive completed drives</label>
+            <p class="hint">Saves your preference for existing and future drives. Uploading will be enabled in a later version.</p>
+          </div>
+          <div class="save-row">
+            <button type="submit" class="primary" id="save" disabled>Save defaults</button>
+            <span class="muted" id="save-status" role="status"></span>
+          </div>
+        </form>
+        <section class="detail" aria-labelledby="detail-heading">
+          <div class="section-heading">
+            <h2 id="detail-heading">Selected drive</h2>
+            <span id="detail-status" class="route-state"></span>
+          </div>
+          <dl id="detail-list"></dl>
+          <p class="hint" id="detail-note"></p>
+        </section>
+      </section>
+    </div>
+    <footer>Location matching uses GPS from your recordings and local <a href="https://data.winnipeg.ca/dataset/Neighbourhoods/8k6x-xxsy" target="_blank" rel="noreferrer">City of Winnipeg neighborhood data</a>.</footer>
+  </main>
+</body>
+</html>

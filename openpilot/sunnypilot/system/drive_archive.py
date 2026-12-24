@@ -8,9 +8,9 @@ import time
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
 
-ROOT = Path("/data/comma-archive")
-SERVICE = ROOT / "app/archive/v15/service.bash"
-PERMIT = ROOT / "state/managed-permit"
+from openpilot.sunnypilot.system.drive_archive_auth import AUTH, STATE, archive_enabled
+SERVICE = Path(__file__).resolve().parents[1] / "drive_archive_bundle/archive/v15/service.bash"
+PERMIT = STATE / "managed-permit"
 
 
 def main():
@@ -30,10 +30,10 @@ def main():
       sm.update(500)
       device = sm["deviceState"]
       ignition = any(p.ignitionLine or p.ignitionCan for p in sm["pandaStates"])
-      allowed = (params.get_bool("DriveArchiveEnabled") and params.get_bool("IsOffroad")
+      allowed = (archive_enabled() and params.get_bool("IsOffroad")
                  and sm.all_checks(["deviceState", "pandaStates"]) and not ignition and not device.started
                  and str(device.networkType) == "wifi" and not device.networkMetered
-                 and (ROOT / "state/youtube-auth.json").is_file())
+                 and AUTH.is_file())
       if allowed:
         temp = PERMIT.with_suffix(".tmp")
         temp.write_text(f"{time.monotonic()}\n")

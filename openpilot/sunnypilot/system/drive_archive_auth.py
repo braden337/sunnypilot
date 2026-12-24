@@ -11,6 +11,20 @@ import requests
 STATE = Path("/data/comma-archive/state")
 CLIENT = STATE / "device-client.json"
 AUTH = STATE / "youtube-auth.json"
+ENABLED = STATE / "enabled"
+
+
+def archive_enabled():
+  return ENABLED.is_file()
+
+
+def set_archive_enabled(enabled):
+  if enabled:
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(ENABLED, os.O_CREAT | os.O_WRONLY, 0o600)
+    os.close(fd)
+  else:
+    ENABLED.unlink(missing_ok=True)
 SCOPE = "https://www.googleapis.com/auth/youtube"
 TOKEN = "https://oauth2.googleapis.com/token"
 
