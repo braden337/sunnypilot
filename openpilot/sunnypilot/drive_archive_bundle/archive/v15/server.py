@@ -5,6 +5,7 @@ from ipaddress import IPv4Address, IPv4Network
 import json
 import os
 from pathlib import Path
+from threading import Lock
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,8 @@ import hardware
 import pipeline
 import parallel_upload
 import geography
+from cruise import distance
+from trip_map import track_sections
 from offline_roads import OfflineRoadTiles
 from google.oauth2.credentials import Credentials
 from youtube_auth import YouTubeAuth
@@ -112,6 +115,9 @@ class Archive(v14.Archive):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.dashboard_lock = Lock()
+        self.dashboard_updated = float("-inf")
+        self.dashboard_trips = self.store.get("native:recent-trips", [])
         if MANAGED and self.snapshot()["home_configured"] and not self.settings["auto_archive"]:
             self.save(dict(self.settings, auto_archive=True))
 
@@ -129,7 +135,21 @@ class Archive(v14.Archive):
     def refresh(self):
         if not offroad():
             return None
-        return super().refresh()
+        count = super().refresh()
+        if count is not None:
+            self.recent_trips(self.snapshot(), force=True)
+        return count
+
+    def recent_trips(self, snapshot, force=False):
+        with self.dashboard_lock:
+            now = time.monotonic()
+            if force or now - self.dashboard_updated >= 30:
+                recent = recent_dashboard_trips(self, snapshot)
+                if self.dashboard_trips != recent:
+                    self.store.put("native:recent-trips", recent)
+                    self.dashboard_trips = recent
+                self.dashboard_updated = now
+            return self.dashboard_trips
 
 
 def recover_offroad(client,route,settings,host,directory,title,report,pause,store=None,job_id=None):
@@ -182,6 +202,31 @@ def local_client(address):
     return any(IPv4Address(address) in network for network in LOCAL_NETWORKS)
 
 
+def recent_dashboard_trips(app, snapshot):
+    uploaded = {job["route"]: job["title"] for job in snapshot["uploads"] if job["state"] == "uploaded"}
+    recent = []
+    for trip in snapshot["routes"]:
+        if not trip.get("closed") or not trip.get("start") or trip["duration_seconds"] < 60:
+            continue
+        distances = []
+        for leg in trip["legs"]:
+            gps = app.gps_cache.historical(leg["id"])
+            sections = track_sections(gps.get("samples", []))
+            pairs = [(a, b) for section in sections for a, b in zip(section, section[1:])]
+            if not pairs:
+                break
+            distances.append(sum(distance({"lat": a[0], "lon": a[1]}, {"lat": b[0], "lon": b[1]}) for a, b in pairs))
+        recent.append({
+            "title": uploaded.get(trip["id"], trip["title"]),
+            "date": trip["start"].get("date"),
+            "duration": trip["duration_seconds"],
+            "distance_km": round(sum(distances) / 1000, 1) if distances and len(distances) == len(trip["legs"]) else None,
+        })
+        if len(recent) == 5:
+            break
+    return recent
+
+
 def native_upload_summary(snapshot):
     outstanding = [job for job in snapshot["uploads"]
                    if job["state"] in backend.ACTIVE | {"paused", "expired"}]
@@ -189,7 +234,8 @@ def native_upload_summary(snapshot):
                     if job["state"] not in {"queued", "waiting", "paused", "expired"}),
                    outstanding[0] if outstanding else None)
     queued = [job for job in outstanding if job is not current]
-    fields = ("title", "state", "message", "total_segments", "completed_segments", "acknowledged_segments")
+    fields = ("title", "state", "message", "total_segments", "completed_segments",
+              "frames", "total_frames", "segment_frames", "segment_total_frames")
     return {
         "job": {field: current.get(field) for field in fields} if current else None,
         "pending": len(queued) + snapshot["auto_pending"],
@@ -202,14 +248,20 @@ def handler_for(app, port, bind):
 
     class Handler(Base):
         def do_GET(self):
-            if self.path != "/api/native/upload-progress":
+            if self.path not in ("/api/native/upload-progress", "/api/native/dashboard"):
                 return super().do_GET()
             if not self.authorize():
                 return
             if self.client_address[0] != "127.0.0.1" or self.connection.getsockname()[0] != "127.0.0.1":
                 self.reply(403, {"error": "Available on the 3X only."})
                 return
-            self.reply(200, native_upload_summary(backend.Archive.snapshot(app)))
+            if self.path == "/api/native/dashboard":
+                snapshot = app.snapshot()
+                summary = native_upload_summary(snapshot)
+                summary["trips"] = app.recent_trips(snapshot)
+            else:
+                summary = native_upload_summary(backend.Archive.snapshot(app))
+            self.reply(200, summary)
 
         def do_POST(self):
             if self.path != "/api/youtube/device-client":

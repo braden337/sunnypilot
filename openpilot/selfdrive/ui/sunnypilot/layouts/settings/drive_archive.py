@@ -12,6 +12,7 @@ import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.common.qrcode import make_texture
+from openpilot.selfdrive.ui.sunnypilot.layouts.archive_dashboard import draw_encoding_bar, encoding_progress
 from openpilot.sunnypilot.system.drive_archive_auth import AUTH, archive_enabled, authorize, device_client_status, set_archive_enabled
 from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 from openpilot.system.ui.lib.application import FontWeight
@@ -68,18 +69,12 @@ class UploadProgressCard(Widget):
     title = job["title"] if job else tr("No active upload")
     gui_label(rl.Rectangle(x, y + 39, width, 44), title, font_size=36, font_weight=FontWeight.MEDIUM)
     if job:
-      total = job["total_segments"] or 0
-      encoded = job["completed_segments"] or 0
-      sent = job["acknowledged_segments"] or 0
-      phase = tr(job["state"].capitalize())
-      detail = f"{phase}  ·  {encoded}/{total} {tr('encoded')}  ·  {sent}/{total} {tr('uploaded')}" if total else (job["message"] or phase)
+      detail, fraction = encoding_progress(job)
+      if fraction is None:
+        detail = job["message"] or tr(job["state"].capitalize())
       gui_label(rl.Rectangle(x, y + 85, width, 36), detail, font_size=27, color=muted)
-      if total:
-        bar = rl.Rectangle(x, y + 127, width, 12)
-        rl.draw_rectangle_rounded(bar, 1.0, 8, rl.Color(66, 66, 66, 255))
-        if sent:
-          bar.width *= min(sent / total, 1)
-          rl.draw_rectangle_rounded(bar, 1.0, 8, rl.Color(101, 207, 161, 255))
+      if fraction is not None:
+        draw_encoding_bar(x, y + 127, width, fraction)
 
     pending = self._summary["pending"]
     if pending:

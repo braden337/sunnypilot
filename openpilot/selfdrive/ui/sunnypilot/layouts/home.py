@@ -6,6 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 import raylib_nb as rl
 from openpilot.selfdrive.ui.layouts.home import HomeLayout, HomeLayoutState, HEAD_BUTTON_FONT_SIZE, SPACING
+from openpilot.selfdrive.ui.sunnypilot.layouts.archive_dashboard import ArchiveDashboard
 from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.lib.multilang import tr, trn
@@ -16,6 +17,13 @@ BRAND_DESC_SPACING = 12
 
 
 class HomeLayoutSP(HomeLayout):
+  def __init__(self):
+    super().__init__()
+    self._archive_dashboard = ArchiveDashboard()
+
+  def _render_home_content(self):
+    self._archive_dashboard.render(self.content_rect)
+
   def _render_header(self):
     font = gui_app.font(FontWeight.MEDIUM)
 
