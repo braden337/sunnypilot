@@ -71,9 +71,11 @@ class ParallelUploadTest(unittest.TestCase):
         self.store=Store(root)
         self.directory=root/"checkpoint"
         self.calls=[]
+        self.reports=[]
         self.next_render=Event()
         def encode(data,index,host,directory,report):
             self.calls.append(index)
+            report("rendering", "Encoded 400 of 1,200 frames", frames=400, total_frames=1200)
             if index==1:
                 self.next_render.set()
             path=directory/"combined.part"
@@ -84,7 +86,8 @@ class ParallelUploadTest(unittest.TestCase):
         stack=ExitStack()
         stack.enter_context(patch.object(parallel,"CHUNK_SIZE",CHUNK))
         stack.enter_context(patch.object(recovery,"CHUNK_SIZE",CHUNK))
-        stack.enter_context(patch.object(parallel,"prepare_job",return_value={"segments":[0,1,2]}))
+        stack.enter_context(patch.object(parallel,"prepare_job",return_value={"segments":[{"first_frame":0},{"first_frame":1200},{"first_frame":2400}],
+                                                                           "frames":range(3600)}))
         stack.enter_context(patch.object(parallel,"encode_checkpoint",side_effect=encode))
         stack.enter_context(patch.object(parallel,"assemble",side_effect=assemble))
         stack.enter_context(patch.object(parallel,"upload_metadata",return_value={}))
@@ -93,7 +96,7 @@ class ParallelUploadTest(unittest.TestCase):
 
     def run_upload(self,client):
         return parallel.recover_upload(client,{},{},"local",self.directory,"test",
-                                       lambda *args,**kwargs:None,lambda:False,self.store,"job")
+                                       lambda *args,**kwargs:self.reports.append(kwargs),lambda:False,self.store,"job")
 
     def test_overlapping_render_and_upload(self):
         with TemporaryDirectory() as temp:
@@ -102,6 +105,10 @@ class ParallelUploadTest(unittest.TestCase):
                 self.assertEqual(self.run_upload(client),VIDEO)
                 self.assertEqual(client.received,b"".join(PAYLOADS))
                 self.assertEqual(self.calls,[0,1,2])
+                progress = [r for r in self.reports if r.get("segment_frames") == 400]
+                self.assertEqual([r["frames"] for r in progress], [400,1600,2800])
+                self.assertTrue(all(r["total_frames"] == 3600 for r in progress))
+                self.assertEqual(max(r.get("frames",0) for r in self.reports),3600)
                 checkpoint=self.store.checkpoint("job")
                 self.assertEqual(checkpoint["ack"],sum(map(len,PAYLOADS)))
                 self.assertEqual(checkpoint["index"],3)

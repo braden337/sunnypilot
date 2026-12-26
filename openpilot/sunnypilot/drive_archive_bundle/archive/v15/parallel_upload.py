@@ -121,11 +121,16 @@ def recover_upload(client,route,settings,host,directory,title,report,pause,store
     data=None
     future=None
     sending=Event()
+    frame_offset = 0
+    frame_total = 0
 
     def render_progress(stage,message,**values):
         concurrent=sending.is_set()
         report("uploading" if concurrent else "rendering",
-               message+(" · uploading previous segment" if concurrent else ""))
+               message+(" · uploading previous segment" if concurrent else ""),
+               frames=frame_offset + values.get("frames", 0),
+               total_frames=frame_total,
+               segment_frames=values.get("frames", 0), segment_total_frames=values.get("total_frames", 0))
 
     # There is exactly one additional render in flight. If uploading fails,
     # wait for that render to finish and persist its stage for the next retry.
@@ -141,8 +146,14 @@ def recover_upload(client,route,settings,host,directory,title,report,pause,store
                 index=cp.state["index"]
                 if index>=len(data["segments"]):
                     raise UploadError("Checkpoint index exceeds source manifest.")
+                frame_total = len(data["frames"])
+                frame_offset = data["segments"][index]["first_frame"]
+                next_frame = (data["segments"][index + 1]["first_frame"]
+                              if index + 1 < len(data["segments"]) else frame_total)
                 report("rendering",f"Encoding segment {index+1} of {len(data['segments'])}",
-                       completed_segments=index,total_segments=len(data["segments"]),bytes_uploaded=cp.state["ack"])
+                       completed_segments=index,total_segments=len(data["segments"]),bytes_uploaded=cp.state["ack"],
+                       frames=frame_offset,total_frames=frame_total,
+                       segment_frames=0,segment_total_frames=next_frame-frame_offset)
                 future=executor.submit(render_stage,data,index,cp.state["mp4"],host,directory,render_progress)
 
             if cp.available()>=CHUNK_SIZE or cp.state["final"]:
@@ -186,5 +197,8 @@ def recover_upload(client,route,settings,host,directory,title,report,pause,store
                 raise Paused()
             index=cp.state["index"]
             cp.append_file(payload,saved["size"],saved["mp4"],index+1==len(data["segments"]))
+            report("uploading", "Encoded segment saved",
+                   frames=next_frame, total_frames=frame_total, completed_segments=index+1,
+                   segment_frames=next_frame-frame_offset, segment_total_frames=next_frame-frame_offset)
             payload.unlink(missing_ok=True)
             descriptor.unlink(missing_ok=True)
