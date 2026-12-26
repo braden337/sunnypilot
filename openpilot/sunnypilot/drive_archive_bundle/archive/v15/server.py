@@ -182,10 +182,35 @@ def local_client(address):
     return any(IPv4Address(address) in network for network in LOCAL_NETWORKS)
 
 
+def native_upload_summary(snapshot):
+    outstanding = [job for job in snapshot["uploads"]
+                   if job["state"] in backend.ACTIVE | {"paused", "expired"}]
+    current = next((job for job in outstanding
+                    if job["state"] not in {"queued", "waiting", "paused", "expired"}),
+                   outstanding[0] if outstanding else None)
+    queued = [job for job in outstanding if job is not current]
+    fields = ("title", "state", "message", "total_segments", "completed_segments", "acknowledged_segments")
+    return {
+        "job": {field: current.get(field) for field in fields} if current else None,
+        "pending": len(queued) + snapshot["auto_pending"],
+        "next": queued[0]["title"] if queued else snapshot["auto_next"],
+    }
+
+
 def handler_for(app, port, bind):
     Base = v14.v13.handler_for(app, port, bind)
 
     class Handler(Base):
+        def do_GET(self):
+            if self.path != "/api/native/upload-progress":
+                return super().do_GET()
+            if not self.authorize():
+                return
+            if self.client_address[0] != "127.0.0.1" or self.connection.getsockname()[0] != "127.0.0.1":
+                self.reply(403, {"error": "Available on the 3X only."})
+                return
+            self.reply(200, native_upload_summary(backend.Archive.snapshot(app)))
+
         def do_POST(self):
             if self.path != "/api/youtube/device-client":
                 return super().do_POST()

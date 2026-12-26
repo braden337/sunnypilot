@@ -1,6 +1,8 @@
 """Native settings for the offroad drive archive."""
 from fcntl import ioctl
+from http.client import HTTPConnection, HTTPException
 from ipaddress import IPv4Address
+import json
 from queue import Empty, SimpleQueue
 from socket import AF_INET, SOCK_DGRAM, inet_ntoa, socket
 from threading import Event, Thread
@@ -21,6 +23,74 @@ from openpilot.system.ui.widgets.list_view import button_item, text_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 
 
+class UploadProgressCard(Widget):
+  def __init__(self):
+    super().__init__()
+    self._rect.height = 232
+    self._results = SimpleQueue()
+    self._request = None
+    self._next_poll = 0.0
+    self._summary = None
+
+  def _fetch(self):
+    connection = HTTPConnection("127.0.0.1", 8790, timeout=1.5)
+    try:
+      connection.request("GET", "/api/native/upload-progress")
+      response = connection.getresponse()
+      self._results.put(json.load(response) if response.status == 200 else None)
+    except (OSError, HTTPException, ValueError):
+      self._results.put(None)
+    finally:
+      connection.close()
+
+  def _render(self, rect):
+    if monotonic() >= self._next_poll and (self._request is None or not self._request.is_alive()):
+      self._next_poll = monotonic() + 3
+      self._request = Thread(target=self._fetch, daemon=True)
+      self._request.start()
+    try:
+      self._summary = self._results.get_nowait()
+    except Empty:
+      pass
+
+    card = rl.Rectangle(rect.x + 24, rect.y + 12, self._parent_rect.width - 48, rect.height - 24)
+    rl.draw_rectangle_rounded(card, 0.20, 12, rl.Color(28, 28, 28, 255))
+    x = card.x + 24
+    y = card.y + 10
+    width = card.width - 48
+    muted = rl.Color(190, 190, 190, 255)
+    gui_label(rl.Rectangle(x, y, width, 38), tr("Uploads"), font_size=29, color=muted)
+
+    if self._summary is None:
+      gui_label(rl.Rectangle(x, y + 49, width, 44), tr("Waiting for the archive server"), font_size=34)
+      return
+    job = self._summary["job"]
+    title = job["title"] if job else tr("No active upload")
+    gui_label(rl.Rectangle(x, y + 39, width, 44), title, font_size=36, font_weight=FontWeight.MEDIUM)
+    if job:
+      total = job["total_segments"] or 0
+      encoded = job["completed_segments"] or 0
+      sent = job["acknowledged_segments"] or 0
+      phase = tr(job["state"].capitalize())
+      detail = f"{phase}  ·  {encoded}/{total} {tr('encoded')}  ·  {sent}/{total} {tr('uploaded')}" if total else (job["message"] or phase)
+      gui_label(rl.Rectangle(x, y + 85, width, 36), detail, font_size=27, color=muted)
+      if total:
+        bar = rl.Rectangle(x, y + 127, width, 12)
+        rl.draw_rectangle_rounded(bar, 1.0, 8, rl.Color(66, 66, 66, 255))
+        if sent:
+          bar.width *= min(sent / total, 1)
+          rl.draw_rectangle_rounded(bar, 1.0, 8, rl.Color(101, 207, 161, 255))
+
+    pending = self._summary["pending"]
+    if pending:
+      label = f"{pending} {tr('pending')}"
+      if self._summary["next"]:
+        label += f"  ·  {tr('Next')}  {self._summary['next']}"
+    else:
+      label = tr("No trips waiting")
+    gui_label(rl.Rectangle(x, y + 153, width, 36), label, font_size=27, color=muted)
+
+
 class DriveArchiveLayout(Widget):
   def __init__(self):
     super().__init__()
@@ -35,7 +105,10 @@ class DriveArchiveLayout(Widget):
     self._client_status = "missing"
     self._bench_power = False
     self._next_web_check = 0.0
+    progress = UploadProgressCard()
+    progress.set_visible(lambda: self._bench_power)
     self._scroller = Scroller([
+      progress,
       toggle_item_sp(initial_state=archive_enabled(), callback=set_archive_enabled, title=lambda: tr("Automatic YouTube Archival"),
                      description=lambda: tr("Upload privately on 5 V power and unmetered Wi-Fi."),
                      enabled=lambda: AUTH.is_file() or archive_enabled()),
