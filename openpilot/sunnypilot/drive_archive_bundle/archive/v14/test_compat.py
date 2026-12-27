@@ -93,6 +93,16 @@ class SchemaTest(TestCase):
             with self.assertRaises(ValueError):
                 extract.frame_timeline([(i, first+i*50_000_000+(30_000_000 if i>=20 else 0))
                                         for i in range(40)], 0, True)
+            # The clock can settle by more than half a frame over many seconds
+            # while consecutive captures and the total excursion stay bounded.
+            drifting = [(i, first + i*50_000_000 - round(38_000_000 * (1 - 0.995**i)))
+                        for i in range(1200)]
+            timestamps, gaps = extract.frame_timeline(drifting, 0, True)
+            self.assertEqual(timestamps, [timestamp for _, timestamp in drifting])
+            self.assertEqual(gaps, [])
+            with self.assertRaisesRegex(ValueError, "sustained timing discontinuity"):
+                extract.frame_timeline([(i, first+i*50_000_000+(33_000_000 if i>=27 else 0))
+                                        for i in range(100)], 0, True)
             _, gaps = extract.frame_timeline([(0, first), (2, first+100_000_000)], 0, True)
             self.assertEqual(gaps, [[1, 1]])
             self.assertEqual(result["road_first"], first)

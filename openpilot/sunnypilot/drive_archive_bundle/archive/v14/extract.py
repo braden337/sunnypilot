@@ -159,9 +159,15 @@ def frame_timeline(frames, number, allow_gaps):
     # timeline. A sustained phase shift is a different problem from jitter.
     if any(abs(phase - center) > MAX_FRAME_PHASE_NS for phase in phases):
         raise ValueError(f"Segment {number}: camera timestamp is outside the frame-ID clock")
-    for start in range(0, len(phases) - PHASE_WINDOW_FRAMES + 1, PHASE_WINDOW_FRAMES):
-        if abs(median_low(phases[start:start + PHASE_WINDOW_FRAMES]) - center) > MAX_SUSTAINED_PHASE_NS:
-            raise ValueError(f"Segment {number}: camera clock has a sustained timing discontinuity")
+    # Compare neighboring windows so smooth drift within the bounded
+    # frame-ID clock does not look like a jump. Slide the boundary so an
+    # abrupt change cannot hide inside one window.
+    window = PHASE_WINDOW_FRAMES
+    local_phases = [median_low(phases[start:start + window])
+                    for start in range(len(phases) - window + 1)]
+    if any(abs(after - before) > MAX_SUSTAINED_PHASE_NS
+           for before, after in zip(local_phases, local_phases[window:])):
+        raise ValueError(f"Segment {number}: camera clock has a sustained timing discontinuity")
 
     gaps = []
     timestamps = [frames[0][1]]
