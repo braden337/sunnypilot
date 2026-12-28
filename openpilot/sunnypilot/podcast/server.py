@@ -127,9 +127,12 @@ class Podcast:
                  str(self.runtime / "bin")],
                 env=env, capture_output=True, check=False, timeout=1200,
             )
+            try:
+                info = json.loads(conversion.stdout)
+            except ValueError:
+                raise ValueError("The converter exited without a result.") from None
             if conversion.returncode:
-                raise ValueError("Could not convert this video. Check its availability, content and duration.")
-            info = json.loads(conversion.stdout)
+                raise ValueError(info.get("error") or "The converter failed.")
             media = folder / "episode.mp3"
             size = media.stat().st_size
             if not size or size_used + size > MAX_LIBRARY or shutil.disk_usage(self.root).free < FREE_RESERVE:
