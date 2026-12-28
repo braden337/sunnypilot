@@ -125,7 +125,7 @@ class Podcast:
             conversion = subprocess.run(
                 [sys.executable, "-B", str(APP / "download.py"), f"https://www.youtube.com/watch?v={video}", str(folder),
                  str(self.runtime / "bin")],
-                env=env, capture_output=True, check=False, timeout=1200,
+                env=env, capture_output=True, check=False,
             )
             try:
                 info = json.loads(conversion.stdout)
@@ -140,7 +140,7 @@ class Podcast:
             media.replace(self.media / (video + ".mp3"))
             with self.connect() as db:
                 db.execute("UPDATE episodes SET title=?,duration=?,size=?,state='ready' WHERE id=?",
-                           (info["title"][:200], int(info["duration"]), size, video))
+                           (info["title"][:200], info.get("duration"), size, video))
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 

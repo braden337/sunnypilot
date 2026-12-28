@@ -14,7 +14,7 @@ is unmetered. Podcast settings, queue and finished files are under
 
 The worker installs its pinned tools on the first submitted episode. It
 handles one job at a time and recovers a job interrupted by shutdown, starting
-that episode again. Re-submit a failed URL to retry. The initial version limits
-episodes to two hours, the queue to 32, and the finished library to 2 GiB.
+that episode again. Re-submit a failed URL to retry. Episodes have no duration limit. The queue is limited to 32 jobs,
+individual source downloads to 128 MiB, and the finished library to 2 GiB.
 Diagnostics are available in `journalctl -u comma-podcast.service`. Avoid
 forwarding port 8791 to the internet. The UI and feed use LAN HTTP.

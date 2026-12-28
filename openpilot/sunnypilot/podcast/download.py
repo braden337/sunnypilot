@@ -12,9 +12,8 @@ def spoken_word(info, *, incomplete=False):
         return None
     if info.get("track") or "music" in {c.casefold() for c in (info.get("categories") or [])}:
         return "Choose a spoken-word video without music."
-    duration = info.get("duration")
-    if not duration or duration > 7200 or info.get("is_live"):
-        return "Choose a finished video up to two hours long."
+    if info.get("is_live") or info.get("live_status") == "is_upcoming":
+        return "Choose a finished video."
     return None
 
 
@@ -51,7 +50,7 @@ def main():
     if not info or not (Path(folder) / "episode.mp3").is_file():
         print(json.dumps({"error": rejection or "No audio file was produced. Check the source or its download size."}))
         return 1
-    print(json.dumps({"title": info["title"], "duration": info["duration"]}))
+    print(json.dumps({"title": info["title"], "duration": info.get("duration")}))
 
 
 if __name__ == "__main__":
