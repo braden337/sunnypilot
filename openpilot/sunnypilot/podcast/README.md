@@ -20,3 +20,9 @@ that episode again. Re-submit a failed URL to retry. Episodes have no duration o
 storage falls below the free-space reserve.
 Diagnostics are available in `journalctl -u comma-podcast.service`. Avoid
 forwarding port 8791 to the internet. The UI and feed use LAN HTTP.
+
+The episode list refreshes in place and shows the current stage, elapsed time,
+and download progress when YouTube reports a size. **Remove** deletes one
+episode or queued job. **Reset feed** under Podcast settings removes all
+episodes, queued jobs, and MP3s while retaining the feed title and URL.
+Wait for an active conversion to finish before removing it or resetting.

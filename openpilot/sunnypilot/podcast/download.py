@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from time import monotonic
 
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
@@ -20,6 +21,37 @@ def spoken_word(info, *, incomplete=False):
 def main():
     url, folder, binaries = sys.argv[1:]
     rejection = None
+    progress_path = Path(folder) / "progress.json"
+    phase, began, last = "", 0, 0
+
+    def update(name, info=None, **values):
+        nonlocal phase, began, last
+        now = monotonic()
+        if name == phase and now - last < 0.5:
+            return
+        if name != phase:
+            phase, began = name, now
+        last = now
+        payload = {"phase": phase, "began": began, **values}
+        if info and info.get("title"):
+            payload["title"] = info["title"][:200]
+        temp = progress_path.with_suffix(".tmp")
+        temp.write_text(json.dumps(payload))
+        temp.replace(progress_path)
+
+    def download_progress(status):
+        info = status.get("info_dict")
+        if status.get("status") == "downloading":
+            update("download", info, bytes=status.get("downloaded_bytes") or 0,
+                   total=status.get("total_bytes") or status.get("total_bytes_estimate"))
+        elif status.get("status") == "finished":
+            update("convert", info)
+
+    def conversion_progress(status):
+        if status.get("status") == "started":
+            update("convert", status.get("info_dict"))
+
+    update("metadata")
 
     def match_filter(info, *, incomplete=False):
         nonlocal rejection
@@ -36,6 +68,8 @@ def main():
         "socket_timeout": 20,
         "retries": 2,
         "match_filter": match_filter,
+        "progress_hooks": [download_progress],
+        "postprocessor_hooks": [conversion_progress],
         "js_runtimes": {"node": {"path": str(Path(binaries) / "node")}},
         "ffmpeg_location": binaries,
         "outtmpl": str(Path(folder) / "episode.%(ext)s"),

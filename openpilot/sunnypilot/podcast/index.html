@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bench Podcast</title>
+<script src="/podcast.js" defer></script>
 <style>
 :root{color-scheme:light dark;font:17px system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -15,6 +16,10 @@ form{display:grid;gap:14px;margin:24px 0 30px}
 input[type=url],input[type=text],button{font:inherit;border:1px solid GrayText;border-radius:8px;padding:10px}
 button{background:#286a56;color:white;border:0;font-weight:650;justify-self:start;cursor:pointer}
 a{color:LinkText}ul{list-style:none;padding:0;display:grid;gap:8px}li{display:grid;gap:5px}
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.actions:empty{display:none}
+form.episode-action{margin:0;padding:0;border:0;display:inline}
+button.secondary{background:transparent;color:CanvasText;border:1px solid GrayText;padding:5px 9px;font-size:.89em}
+progress{width:100%;accent-color:#286a56}#connection{margin:.5em 0}
 small{color:GrayText}p[role=alert]{font-weight:650}
 </style>
 </head>
@@ -28,13 +33,18 @@ small{color:GrayText}p[role=alert]{font-weight:650}
 <button>Add episode</button>
 </form>
 <h2>Episodes</h2>
-<ul><!--episodes--></ul>
+<p id="connection" role="status" hidden>Live status is temporarily unavailable.</p>
+<ul id="episodes"><!--episodes--></ul>
 <details>
 <summary>Podcast settings</summary>
 <form method="post" action="/settings">
 <label for="title">Feed title</label>
 <input type="text" id="title" name="title" value="<!--feed_title-->" maxlength="80" required>
 <button>Save settings</button>
+</form>
+<form method="post" action="/reset" data-confirm="Reset the feed? This deletes every episode, pending job, and MP3 from the 3X.">
+<p>Remove all episodes and queued jobs. The feed title and subscription URL stay the same.</p>
+<button class="secondary">Reset feed</button>
 </form>
 </details>
 </main></body>

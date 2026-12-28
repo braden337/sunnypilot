@@ -110,6 +110,26 @@ class Podcast:
                        (video, video, datetime.now(timezone.utc).isoformat()))
         self.wake.set()
 
+    def remove(self, video=None):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if video is None:
+                rows = db.execute("SELECT id,state FROM episodes").fetchall()
+            else:
+                rows = db.execute("SELECT id,state FROM episodes WHERE id=?", (video,)).fetchall()
+            if any(row["state"] == "working" for row in rows):
+                raise ValueError("Wait for the active episode to finish before deleting it.")
+            for row in rows:
+                (self.media / (row["id"] + ".mp3")).unlink(missing_ok=True)
+                shutil.rmtree(self.work / row["id"], ignore_errors=True)
+            db.executemany("DELETE FROM episodes WHERE id=?", ((row["id"],) for row in rows))
+
+    def progress(self, video):
+        try:
+            return json.loads((self.work / video / "progress.json").read_text())
+        except (OSError, ValueError):
+            return {}
+
     def episodes(self):
         with self.connect() as db:
             return db.execute("SELECT * FROM episodes ORDER BY added DESC LIMIT 100").fetchall()
@@ -118,6 +138,7 @@ class Podcast:
         while True:
             self.wake.clear()
             with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
                 job = db.execute("SELECT id FROM episodes WHERE state='queued' ORDER BY added LIMIT 1").fetchone()
                 if job:
                     db.execute("UPDATE episodes SET state='working' WHERE id=?", (job["id"],))
@@ -136,11 +157,11 @@ class Podcast:
         size_used = sum(item.stat().st_size for item in self.media.glob("*.mp3"))
         if size_used >= MAX_LIBRARY or shutil.disk_usage(self.root).free < FREE_RESERVE:
             raise ValueError("Podcast storage limit reached.")
-        subprocess.run(["bash", str(APP / "prepare.bash"), str(self.runtime)], check=True, timeout=240)
         folder = self.work / video
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(mode=0o700)
         try:
+            subprocess.run(["bash", str(APP / "prepare.bash"), str(self.runtime)], check=True, timeout=240)
             env = dict(os.environ, PYTHONPATH=str(self.runtime / "yt-dlp-2026.12.12"))
             returncode, output = convert(
                 [sys.executable, "-B", str(APP / "download.py"), f"https://www.youtube.com/watch?v={video}", str(folder),
@@ -183,16 +204,43 @@ def rss(app, origin):
     return tostring(feed, encoding="utf-8", xml_declaration=True)
 
 
-def page(app, error=""):
+def episode_rows(app):
     rows = []
     for episode in app.episodes():
-        title = escape(episode["title"])
-        status = {"working": "Downloading or converting", "queued": "Queued", "ready": "Ready", "failed": "Failed"}[episode["state"]]
-        link = f'<a href="/episodes/{episode["id"]}.mp3">Play MP3</a>' if episode["state"] == "ready" else ""
-        rows.append(f'<li><strong>{title}</strong><small>{status} {escape(episode["error"] or "")}</small>{link}</li>')
+        video, state = episode["id"], episode["state"]
+        progress = app.progress(video) if state == "working" else {}
+        title = escape(progress.get("title") or episode["title"])
+        status = {"working": "Preparing tools", "queued": "Queued", "ready": "Ready", "failed": "Failed"}[state]
+        phase = progress.get("phase")
+        status = {"metadata": "Fetching video info", "download": "Downloading audio",
+                  "convert": "Converting to MP3"}.get(phase, status)
+        if progress.get("began") is not None:
+            elapsed = max(0, int(monotonic() - progress["began"]))
+            status += f" · {elapsed // 60}:{elapsed % 60:02d}"
+        bar = ""
+        if phase == "download":
+            downloaded = progress.get("bytes", 0)
+            total = progress.get("total")
+            status += f" · {downloaded / 1048576:.1f} MiB"
+            if total:
+                status += f" / {total / 1048576:.1f} MiB"
+                bar = f'<progress max="{total}" value="{min(downloaded, total)}" aria-label="Audio download progress"></progress>'
+        link = f'<a href="/episodes/{video}.mp3">Play MP3</a>' if state == "ready" else ""
+        delete = "" if state == "working" else f"""
+        <form class="episode-action" action="/remove" method="post" data-confirm="Remove this episode and delete its MP3 from the 3X?">
+          <input type="hidden" name="id" value="{video}">
+          <button class="secondary">Remove</button>
+        </form>"""
+        rows.append(f'<li><strong>{title}</strong><small>{escape(status)} {escape(episode["error"] or "")}</small>'
+                    f'{bar}<div class="actions">{link}{delete}</div></li>')
+    return "".join(rows) or "<li>No episodes yet.</li>"
+
+
+def page(app, error=""):
     content = (APP / "index.html").read_text()
-    return content.replace("<!--feed_title-->", escape(app.feed_title(), quote=True)).replace("<!--error-->", f'<p role="alert">{escape(error)}</p>' if error else "").replace(
-        "<!--episodes-->", "".join(rows) or "<li>No episodes yet.</li>").encode()
+    return content.replace("<!--feed_title-->", escape(app.feed_title(), quote=True)).replace(
+        "<!--error-->", f'<p role="alert">{escape(error)}</p>' if error else "").replace(
+        "<!--episodes-->", episode_rows(app)).encode()
 
 
 def handler_for(app, port):
@@ -211,7 +259,7 @@ def handler_for(app, port):
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(content)
@@ -225,6 +273,10 @@ def handler_for(app, port):
             path = urlsplit(self.path).path
             if path == "/":
                 self.reply(200, page(app), "text/html; charset=utf-8")
+            elif path == "/queue":
+                self.reply(200, episode_rows(app).encode(), "text/html; charset=utf-8")
+            elif path == "/podcast.js":
+                self.reply(200, (APP / "podcast.js").read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/feed.xml":
                 self.reply(200, rss(app, "http://" + self.headers["Host"]), "application/rss+xml; charset=utf-8")
             elif match := re.fullmatch(f"/episodes/({ID})[.]mp3", path):
@@ -236,7 +288,7 @@ def handler_for(app, port):
             with app.connect() as db:
                 episode = db.execute("SELECT size FROM episodes WHERE id=? AND state='ready'", (video,)).fetchone()
             file = app.media / (video + ".mp3")
-            if not episode or not file.is_file():
+            if not episode:
                 self.send_error(404)
                 return
             size = episode["size"]
@@ -255,6 +307,15 @@ def handler_for(app, port):
                     self.send_header("Content-Range", f"bytes */{size}")
                     self.end_headers()
                     return
+            try:
+                audio = file.open("rb")
+            except FileNotFoundError:
+                self.send_error(404)
+                return
+            with audio:
+                self.send_episode(audio, size, start, end, requested)
+
+        def send_episode(self, audio, size, start, end, requested):
             self.send_response(206 if requested else 200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("Accept-Ranges", "bytes")
@@ -265,16 +326,15 @@ def handler_for(app, port):
             self.end_headers()
             if self.command == "HEAD":
                 return
-            with file.open("rb") as audio:
-                audio.seek(start)
-                while remaining and (block := audio.read(min(remaining, 64 * 1024))):
-                    self.wfile.write(block)
-                    remaining -= len(block)
+            audio.seek(start)
+            while remaining and (block := audio.read(min(remaining, 64 * 1024))):
+                self.wfile.write(block)
+                remaining -= len(block)
 
         def do_POST(self):
             if not self.allowed():
                 return
-            if self.path not in {"/episodes", "/settings"}:
+            if self.path not in {"/episodes", "/settings", "/remove", "/reset"}:
                 self.send_error(404)
                 return
             if self.headers.get("Origin") != "http://" + self.headers["Host"]:
@@ -287,8 +347,17 @@ def handler_for(app, port):
                 data = parse_qs(self.rfile.read(size).decode(), max_num_fields=4)
                 if self.path == "/settings":
                     app.save_title(data.get("title", [""])[0])
-                else:
+                elif self.path == "/episodes":
                     app.enqueue(youtube_id(data.get("url", [""])[0]))
+                elif data.get("confirmed") != ["yes"]:
+                    raise ValueError("Confirm removal before continuing.")
+                elif self.path == "/reset":
+                    app.remove()
+                else:
+                    video = data.get("id", [""])[0]
+                    if not re.fullmatch(ID, video):
+                        raise ValueError("Invalid episode.")
+                    app.remove(video)
             except ValueError as error:
                 self.reply(400, page(app, str(error)), "text/html; charset=utf-8")
                 return
