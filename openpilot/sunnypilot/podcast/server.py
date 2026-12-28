@@ -288,8 +288,6 @@ def handler_for(app, port):
                 if self.path == "/settings":
                     app.save_title(data.get("title", [""])[0])
                 else:
-                    if data.get("authorized") != ["yes"]:
-                        raise ValueError("Confirm you can download and serve the spoken-word audio.")
                     app.enqueue(youtube_id(data.get("url", [""])[0]))
             except ValueError as error:
                 self.reply(400, page(app, str(error)), "text/html; charset=utf-8")

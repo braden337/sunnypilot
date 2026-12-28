@@ -29,7 +29,7 @@ def main():
         return reason
 
     with YoutubeDL({
-        "format": "bestaudio",
+        "format": "worstaudio[abr>=32]/worstaudio",
         "noplaylist": True,
         "quiet": True,
         "noprogress": True,
@@ -39,7 +39,8 @@ def main():
         "js_runtimes": {"node": {"path": str(Path(binaries) / "node")}},
         "ffmpeg_location": binaries,
         "outtmpl": str(Path(folder) / "episode.%(ext)s"),
-        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "96"}],
+        "postprocessor_args": {"extractaudio+ffmpeg_o": ["-ac", "1", "-ar", "24000"]},
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "48"}],
     }) as downloader:
         try:
             info = downloader.extract_info(url, download=True)

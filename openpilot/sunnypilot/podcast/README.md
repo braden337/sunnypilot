@@ -4,7 +4,8 @@ Open `http://COMMA_IP:8791/` on the same private LAN as the 3X. Submit
 a single YouTube URL for spoken-word audio you are authorized to download and
 serve. The **RSS feed** link is the subscription URL. The feed and episode MP3s
 are available whenever the service is running. Clients need to be able to
-reach the device over the local network.
+reach the device over the local network. New episodes use a low-bitrate audio
+source and are converted to 48 kbps mono MP3 at 24 kHz.
 
 Podcast runs as `comma-podcast.service` in its own systemd slice. The sunnypilot
 manager starts the small supervisor offroad. The supervisor only permits the
