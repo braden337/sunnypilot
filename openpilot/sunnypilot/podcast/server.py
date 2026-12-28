@@ -1,5 +1,5 @@
 """Local web interface and RSS feed for offroad spoken-word episodes."""
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from html import escape
@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -41,6 +42,25 @@ def youtube_id(url):
     if not re.fullmatch(ID, video):
         raise ValueError("Enter a single YouTube video link.")
     return video
+
+
+def convert(command, env, root):
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          start_new_session=True) as process:
+        try:
+            while True:
+                if shutil.disk_usage(root).free < FREE_RESERVE:
+                    raise ValueError("Conversion stopped because the device is low on disk space.")
+                try:
+                    output, _ = process.communicate(timeout=1)
+                    return process.returncode, output
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
 
 
 class Podcast:
@@ -122,16 +142,16 @@ class Podcast:
         folder.mkdir(mode=0o700)
         try:
             env = dict(os.environ, PYTHONPATH=str(self.runtime / "yt-dlp-2026.12.12"))
-            conversion = subprocess.run(
+            returncode, output = convert(
                 [sys.executable, "-B", str(APP / "download.py"), f"https://www.youtube.com/watch?v={video}", str(folder),
                  str(self.runtime / "bin")],
-                env=env, capture_output=True, check=False,
+                env, self.root,
             )
             try:
-                info = json.loads(conversion.stdout)
+                info = json.loads(output)
             except ValueError:
                 raise ValueError("The converter exited without a result.") from None
-            if conversion.returncode:
+            if returncode:
                 raise ValueError(info.get("error") or "The converter failed.")
             media = folder / "episode.mp3"
             size = media.stat().st_size

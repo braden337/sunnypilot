@@ -35,7 +35,6 @@ def main():
         "noprogress": True,
         "socket_timeout": 20,
         "retries": 2,
-        "max_filesize": 128 * 1024**2,
         "match_filter": match_filter,
         "js_runtimes": {"node": {"path": str(Path(binaries) / "node")}},
         "ffmpeg_location": binaries,
@@ -48,7 +47,7 @@ def main():
             print(json.dumps({"error": rejection or "YouTube download or MP3 conversion failed."}))
             return 1
     if not info or not (Path(folder) / "episode.mp3").is_file():
-        print(json.dumps({"error": rejection or "No audio file was produced. Check the source or its download size."}))
+        print(json.dumps({"error": rejection or "No audio file was produced. Check the source's availability."}))
         return 1
     print(json.dumps({"title": info["title"], "duration": info.get("duration")}))
 
