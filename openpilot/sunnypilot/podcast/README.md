@@ -1,0 +1,20 @@
+# Bench Podcast
+
+Open `http://COMMA_IP:8791/` on the same private LAN as the 3X. Submit
+a single YouTube URL for spoken-word audio you are authorized to download and
+serve. The **RSS feed** link is the subscription URL. The feed and episode MP3s
+are available whenever the service is running. Clients need to be able to
+reach the device over the local network.
+
+Podcast runs as `comma-podcast.service` in its own systemd slice. The sunnypilot
+manager starts the small supervisor offroad. The supervisor only permits the
+web server and worker to run when ignition is off, input is 4.5–5.5 V, and Wi-Fi
+is unmetered. Podcast settings, queue and finished files are under
+`/data/comma-podcast`, separate from Archive.
+
+The worker installs its pinned tools on the first submitted episode. It
+handles one job at a time and recovers a job interrupted by shutdown, starting
+that episode again. Re-submit a failed URL to retry. The initial version limits
+episodes to one hour, the queue to 32, and the finished library to 2 GiB.
+Diagnostics are available in `journalctl -u comma-podcast.service`. Avoid
+forwarding port 8791 to the internet. The UI and feed use LAN HTTP.

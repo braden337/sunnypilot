@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bench Podcast</title>
+<style>
+:root{color-scheme:light dark;font:17px system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0}main{max-width:690px;margin:auto;padding:clamp(20px,5vw,48px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+h1{font-size:clamp(32px,6vw,52px);letter-spacing:-.04em;margin:.2em 0}
+form,li{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:14px;padding:16px}
+form{display:grid;gap:14px;margin:24px 0 30px}
+input[type=url],input[type=text],button{font:inherit;border:1px solid GrayText;border-radius:8px;padding:10px}
+button{background:#286a56;color:white;border:0;font-weight:650;justify-self:start;cursor:pointer}
+a{color:LinkText}ul{list-style:none;padding:0;display:grid;gap:8px}li{display:grid;gap:5px}
+small{color:GrayText}p[role=alert]{font-weight:650}
+</style>
+</head>
+<body><main>
+<header><h1>Bench Podcast</h1><a href="/feed.xml">RSS feed</a></header>
+<!--error-->
+<form method="post" action="/episodes">
+<label for="url"><strong>YouTube video URL</strong></label>
+<input type="url" id="url" name="url" placeholder="https://www.youtube.com/watch?v=…" maxlength="2048" required>
+<label><input type="checkbox" name="authorized" value="yes" required> I’m authorized to download and serve this spoken-word audio, and it contains no music.</label>
+<button>Add episode</button>
+</form>
+<h2>Episodes</h2>
+<ul><!--episodes--></ul>
+<details>
+<summary>Podcast settings</summary>
+<form method="post" action="/settings">
+<label for="title">Feed title</label>
+<input type="text" id="title" name="title" value="<!--feed_title-->" maxlength="80" required>
+<button>Save settings</button>
+</form>
+</details>
+</main></body>
+</html>
