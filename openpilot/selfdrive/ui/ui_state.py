@@ -18,6 +18,7 @@ from openpilot.selfdrive.modeld.helpers import chestnut_compiled
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 
 from openpilot.selfdrive.ui.sunnypilot.ui_state import UIStateSP, DeviceSP
+from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
 BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
@@ -432,8 +433,12 @@ class Device(DeviceSP):
         return
       self._awake = on
       cloudlog.debug(f"setting display power {int(on)}")
-      HARDWARE.set_display_power(on)
-      gui_app.set_should_render(on)
+      if not on and gui_app.sunnypilot_ui() and on_bench_power():
+        # Some panels retain the last frame when asked to power off.
+        gui_app.set_should_render(False, after_sleep_frame=lambda: HARDWARE.set_display_power(False))
+      else:
+        HARDWARE.set_display_power(on)
+        gui_app.set_should_render(on)
 
 
 # Global instance

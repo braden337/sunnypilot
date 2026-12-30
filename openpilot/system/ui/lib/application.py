@@ -229,6 +229,7 @@ class GuiApplication(GuiApplicationExt):
     self._last_mouse_event: MouseEvent = MouseEvent(MousePos(0, 0), 0, False, False, False, 0.0)
 
     self._should_render = True
+    self._after_sleep_frame: Callable[[], None] | None = None
 
     # Debug variables
     self._mouse_history: deque[MousePosWithTime] = deque(maxlen=MOUSE_THREAD_RATE)
@@ -451,8 +452,19 @@ class GuiApplication(GuiApplicationExt):
     if tick_function in self._nav_stack_ticks:
       self._nav_stack_ticks.remove(tick_function)
 
-  def set_should_render(self, should_render: bool):
+  def set_should_render(self, should_render: bool, *, after_sleep_frame: Callable[[], None] | None = None):
     self._should_render = should_render
+    self._after_sleep_frame = None if should_render else after_sleep_frame
+
+  def _present_sleep_frame(self):
+    if self._after_sleep_frame is None:
+      return
+    finished = self._after_sleep_frame
+    self._after_sleep_frame = None
+    rl.begin_drawing()
+    rl.clear_background(rl.BLACK)
+    rl.end_drawing()
+    finished()
 
   def texture(self, asset_path: str, width: float | None = None, height: float | None = None,
               alpha_premultiply=False, keep_aspect_ratio=True, flip_x: bool = False) -> rl.Texture:
@@ -601,6 +613,7 @@ class GuiApplication(GuiApplicationExt):
 
         # Skip rendering when screen is off
         if not self._should_render:
+          self._present_sleep_frame()
           if PC:
             rl.poll_input_events()
           time.sleep(1 / self._target_fps)
