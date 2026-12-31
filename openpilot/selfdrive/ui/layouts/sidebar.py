@@ -12,7 +12,6 @@ from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
 from openpilot.selfdrive.ui.sunnypilot.layouts.sidebar import SidebarSP
-from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 
 SIDEBAR_WIDTH = 300
 METRIC_HEIGHT = 126
@@ -89,6 +88,7 @@ class Sidebar(Widget, SidebarSP):
     self._net_type = NETWORK_TYPES[NetworkType.none]
     self._net_strength = 0
     self._show_gps = False
+    self._signal_rect = rl.Rectangle(0, 0, 0, 0)
 
     self._temp_status = MetricData(tr_noop("TEMP"), tr_noop("GOOD"), Colors.GOOD)
     self._panda_status = MetricData(tr_noop("VEHICLE"), tr_noop("ONLINE"), Colors.GOOD)
@@ -131,7 +131,6 @@ class Sidebar(Widget, SidebarSP):
 
     self._recording_audio = ui_state.recording_audio
     self._update_network_status(device_state)
-    self._show_gps = gui_app.sunnypilot_ui() and not on_bench_power()
     self._update_temperature_status(device_state)
     self._update_connection_status(device_state)
     self._update_panda_status()
@@ -175,6 +174,8 @@ class Sidebar(Widget, SidebarSP):
     elif self._recording_audio and rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._mic_indicator_rect):
       if self._open_settings_callback:
         self._open_settings_callback()
+    elif gui_app.sunnypilot_ui() and rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._signal_rect):
+      self._show_gps = not self._show_gps
 
   def _draw_buttons(self, rect: rl.Rectangle):
     mouse_pos = rl.get_mouse_position()
@@ -211,6 +212,7 @@ class Sidebar(Widget, SidebarSP):
                          self._mic_indicator_rect.y + (self._mic_indicator_rect.height - self._mic_img.height) / 2), 0.0, 1.0, Colors.WHITE)
 
   def _draw_network_indicator(self, rect: rl.Rectangle):
+    self._signal_rect = rl.Rectangle(rect.x + 45, rect.y + 182, 216, 104)
     if self._show_gps:
       strength, tint = gps_indicator(ui_state.sm, time.monotonic())
       label = "GPS"
