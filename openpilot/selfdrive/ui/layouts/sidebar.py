@@ -12,6 +12,7 @@ from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
 from openpilot.selfdrive.ui.sunnypilot.layouts.sidebar import SidebarSP
+from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 
 SIDEBAR_WIDTH = 300
 METRIC_HEIGHT = 126
@@ -88,6 +89,7 @@ class Sidebar(Widget, SidebarSP):
     self._net_type = NETWORK_TYPES[NetworkType.none]
     self._net_strength = 0
     self._show_gps = False
+    self._signal_bench_power = None
     self._signal_rect = rl.Rectangle(0, 0, 0, 0)
 
     self._temp_status = MetricData(tr_noop("TEMP"), tr_noop("GOOD"), Colors.GOOD)
@@ -131,10 +133,17 @@ class Sidebar(Widget, SidebarSP):
 
     self._recording_audio = ui_state.recording_audio
     self._update_network_status(device_state)
+    if gui_app.sunnypilot_ui():
+      self._update_signal_default(on_bench_power())
     self._update_temperature_status(device_state)
     self._update_connection_status(device_state)
     self._update_panda_status()
     SidebarSP._update_sunnylink_status(self)
+
+  def _update_signal_default(self, bench_power: bool):
+    if self._signal_bench_power != bench_power:
+      self._signal_bench_power = bench_power
+      self._show_gps = not bench_power
 
   def _update_network_status(self, device_state):
     self._net_type = NETWORK_TYPES.get(device_state.networkType.raw, tr_noop("Unknown"))
