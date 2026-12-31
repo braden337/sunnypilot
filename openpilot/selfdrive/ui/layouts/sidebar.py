@@ -1,3 +1,5 @@
+import math
+
 import raylib_nb as rl
 import time
 from dataclasses import dataclass
@@ -10,6 +12,7 @@ from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
 from openpilot.selfdrive.ui.sunnypilot.layouts.sidebar import SidebarSP
+from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 
 SIDEBAR_WIDTH = 300
 METRIC_HEIGHT = 126
@@ -51,6 +54,22 @@ NETWORK_TYPES = {
 }
 
 
+def gps_indicator(sm, now):
+  # The receiver reports an estimated error in meters. Satellite counts are
+  # receiver-dependent and do not indicate how accurate the fix is.
+  services = ("gpsLocationExternal", "gpsLocation")
+  recent = [name for name in services if sm.recv_time[name] and now - sm.recv_time[name] < 3]
+  if not recent:
+    return 1, Colors.DANGER
+  fix = next((sm[name] for name in recent if sm.valid[name] and sm[name].hasFix), None)
+  if fix is None:
+    return 2, Colors.WARNING
+  accuracy = float(fix.horizontalAccuracy)
+  if not math.isfinite(accuracy) or not 0 < accuracy <= 20:
+    return 3, Colors.WARNING
+  return (5 if accuracy <= 5 else 4 if accuracy <= 10 else 3), Colors.GOOD
+
+
 @dataclass(slots=True)
 class MetricData:
   label: str
@@ -69,6 +88,7 @@ class Sidebar(Widget, SidebarSP):
     SidebarSP.__init__(self)
     self._net_type = NETWORK_TYPES[NetworkType.none]
     self._net_strength = 0
+    self._show_gps = False
 
     self._temp_status = MetricData(tr_noop("TEMP"), tr_noop("GOOD"), Colors.GOOD)
     self._panda_status = MetricData(tr_noop("VEHICLE"), tr_noop("ONLINE"), Colors.GOOD)
@@ -111,6 +131,7 @@ class Sidebar(Widget, SidebarSP):
 
     self._recording_audio = ui_state.recording_audio
     self._update_network_status(device_state)
+    self._show_gps = gui_app.sunnypilot_ui() and not on_bench_power()
     self._update_temperature_status(device_state)
     self._update_connection_status(device_state)
     self._update_panda_status()
@@ -190,6 +211,13 @@ class Sidebar(Widget, SidebarSP):
                          self._mic_indicator_rect.y + (self._mic_indicator_rect.height - self._mic_img.height) / 2), 0.0, 1.0, Colors.WHITE)
 
   def _draw_network_indicator(self, rect: rl.Rectangle):
+    if self._show_gps:
+      strength, tint = gps_indicator(ui_state.sm, time.monotonic())
+      label = "GPS"
+    else:
+      strength, tint = self._net_strength, Colors.WHITE
+      label = self._net_type
+
     # Signal strength dots
     x_start = rect.x + 58
     y_pos = rect.y + 196
@@ -197,7 +225,7 @@ class Sidebar(Widget, SidebarSP):
     dot_spacing = 37
 
     for i in range(5):
-      color = Colors.WHITE if i < self._net_strength else Colors.GRAY
+      color = tint if i < strength else Colors.GRAY
       x = int(x_start + i * dot_spacing + dot_size // 2)
       y = int(y_pos + dot_size // 2)
       rl.draw_circle(x, y, dot_size // 2, color)
@@ -205,7 +233,7 @@ class Sidebar(Widget, SidebarSP):
     # Network type text
     text_y = rect.y + 247
     text_pos = rl.Vector2(rect.x + 58, text_y)
-    rl.draw_text_ex(self._font_regular, tr(self._net_type), text_pos, FONT_SIZE, 0, Colors.WHITE)
+    rl.draw_text_ex(self._font_regular, tr(label), text_pos, FONT_SIZE, 0, tint)
 
   def _draw_metrics(self, rect: rl.Rectangle):
     if gui_app.sunnypilot_ui():
