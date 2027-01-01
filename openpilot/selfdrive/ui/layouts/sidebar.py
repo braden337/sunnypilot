@@ -57,11 +57,17 @@ NETWORK_TYPES = {
 def gps_indicator(sm, now):
   # The receiver reports an estimated error in meters. Satellite counts are
   # receiver-dependent and do not indicate how accurate the fix is.
-  services = ("gpsLocationExternal", "gpsLocation")
-  recent = [name for name in services if sm.recv_time[name] and now - sm.recv_time[name] < 3]
+  fused = "gpsLocationSP"
+  services = (fused, "gpsLocationExternal", "gpsLocation")
+  recent = [name for name in services if 0 < sm.recv_time[name] <= now < sm.recv_time[name] + 3]
   if not recent:
     return 1, Colors.DANGER
-  fix = next((sm[name] for name in recent if sm.valid[name] and sm[name].hasFix), None)
+  if fused in recent:
+    gps = sm[fused]
+    # hasFix can stay true while the fuser is estimating without satellites.
+    fix = gps if sm.valid[fused] and gps.hasFix and gps.gpsOK else None
+  else:
+    fix = next((sm[name] for name in recent if sm.valid[name] and sm[name].hasFix), None)
   if fix is None:
     return 2, Colors.WARNING
   accuracy = float(fix.horizontalAccuracy)
