@@ -151,33 +151,3 @@ lease, AGNOS archive slice and nice value. FFmpeg: 218.546 s for 180 s
 synthetic test verified the grid's arbitrary quadrant order, luma/chroma,
 leading black frame and internal and trailing frame holds. The benchmark
 requires no YouTube upload.
-
-### SvelteKit server preview
-
-Use Node.js 22.13 or later for the built-in SQLite module. From `frontend/`,
-run `npm ci` and `npm run build:server`. Start the preview
-with a disposable state directory:
-
-```sh
-preview_state=$(mktemp -d)
-HOST=127.0.0.1 PORT=8792 ORIGIN=http://127.0.0.1:8792 \
-  COMMA_ARCHIVE_ROOT="$preview_state" node build-node/index.js
-```
-
-The preview serves the existing pages and accepts OAuth client JSON at
-`POST /api/youtube/device-client`. The file format and location relative to
-the state root match the native 3X sign-in flow.
-
-`GET /api/trip-map/<trip-id>` reads a saved map from the existing v12 SQLite
-format. Point `COMMA_ARCHIVE_ROOT` at a development copy of the archive state
-to test saved maps. The preview reads saved history and cached GPS. Live
-discovery, GPS backfill, and the upload queue still use the deployed Python
-server. Use the normal static build and launcher for production archival.
-
-To exercise the complete HTTP interface on a 3X, stage a Linux ARM64 Node.js
-runtime and the server build, then start the service with
-`COMMA_ARCHIVE_SERVER=sveltekit`. The SvelteKit server starts the local worker
-automatically. The worker uses stdin and stdout for requests, takes the existing
-SQLite state lock, and retains the existing drive discovery and upload recovery
-logic. The opt-in server and the legacy server cannot share the same live state
-directory. The normal managed launcher still selects the Python server.
