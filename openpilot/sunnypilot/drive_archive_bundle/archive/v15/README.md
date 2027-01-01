@@ -151,3 +151,20 @@ lease, AGNOS archive slice and nice value. FFmpeg: 218.546 s for 180 s
 synthetic test verified the grid's arbitrary quadrant order, luma/chroma,
 leading black frame and internal and trailing frame holds. The benchmark
 requires no YouTube upload.
+
+### SvelteKit server preview
+
+From `frontend/`, run `npm ci` and `npm run build:server`. Start the preview
+with a disposable state directory:
+
+```sh
+preview_state=$(mktemp -d)
+HOST=127.0.0.1 PORT=8792 ORIGIN=http://127.0.0.1:8792 \
+  COMMA_ARCHIVE_ROOT="$preview_state" node build-node/index.js
+```
+
+The preview serves the existing pages and accepts OAuth client JSON at
+`POST /api/youtube/device-client`. The file format and location relative to
+the state root match the native 3X sign-in flow. The trip catalog and upload
+queue still require the deployed Python server. Use the normal static build
+and launcher for production archival.
