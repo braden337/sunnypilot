@@ -3,6 +3,7 @@ import json
 import threading
 
 import requests
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import AuthorizedSession, Request
 
 CHANNELS = "https://www.googleapis.com/youtube/v3/channels"
@@ -60,12 +61,23 @@ class YouTubeAuth:
             return session
         except AuthError:
             raise
+        except RefreshError as error:
+            details = error.args[1] if len(error.args) > 1 else None
+            if isinstance(details, dict) and details.get("error") == "invalid_grant":
+                with self.lock:
+                    if self.credentials is credentials:
+                        self.invalidate_authorization()
+                raise AuthError("Your YouTube authorization needs to be renewed.") from None
+            raise AuthError("Could not refresh YouTube authorization. Retrying may help.") from None
         except Exception:
-            with self.lock:
-                self.credentials = None
-                self.channel = None
-                self.message = "YouTube authorization expired. Connect again."
-            raise AuthError("Your YouTube authorization needs to be renewed.") from None
+            raise AuthError("Could not reach or verify your YouTube channel. Retrying may help.") from None
+
+    def invalidate_authorization(self):
+        # Called with self.lock held.
+        self.credentials = None
+        self.channel = None
+        self.persisted = False
+        self.message = "YouTube authorization expired. Connect again."
 
     def remember(self):
         with self.lock:

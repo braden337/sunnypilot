@@ -182,9 +182,28 @@ class DeviceYouTubeAuth(YouTubeAuth):
                 self.message = None
                 self.authorization_identity = identity
             except FileNotFoundError:
+                if self.authorization_identity is not None:
+                    self.credentials = None
+                    self.channel = None
+                    self.persisted = False
                 self.authorization_identity = None
             except (OSError, ValueError, KeyError, TypeError):
                 self.message = "Could not load saved YouTube authorization."
+
+    def invalidate_authorization(self):
+        # A replacement authorization may have been written by the native sign-in flow.
+        try:
+            stat = self.device_authorization.stat()
+            if (stat.st_ino, stat.st_mtime_ns) == self.authorization_identity:
+                self.store.delete()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            super().invalidate_authorization()
+            self.message = "YouTube authorization expired, but could not be cleared on the device."
+            return
+        self.authorization_identity = None
+        super().invalidate_authorization()
 
     def snapshot(self):
         self.sync_device_authorization()
