@@ -154,7 +154,8 @@ requires no YouTube upload.
 
 ### SvelteKit server preview
 
-From `frontend/`, run `npm ci` and `npm run build:server`. Start the preview
+Use Node.js 22.13 or later for the built-in SQLite module. From `frontend/`,
+run `npm ci` and `npm run build:server`. Start the preview
 with a disposable state directory:
 
 ```sh
@@ -165,6 +166,10 @@ HOST=127.0.0.1 PORT=8792 ORIGIN=http://127.0.0.1:8792 \
 
 The preview serves the existing pages and accepts OAuth client JSON at
 `POST /api/youtube/device-client`. The file format and location relative to
-the state root match the native 3X sign-in flow. The trip catalog and upload
-queue still require the deployed Python server. Use the normal static build
-and launcher for production archival.
+the state root match the native 3X sign-in flow.
+
+`GET /api/trip-map/<trip-id>` reads a saved map from the existing v12 SQLite
+format. Point `COMMA_ARCHIVE_ROOT` at a development copy of the archive state
+to test saved maps. The preview reads saved history and cached GPS. Live
+discovery, GPS backfill, and the upload queue still use the deployed Python
+server. Use the normal static build and launcher for production archival.
