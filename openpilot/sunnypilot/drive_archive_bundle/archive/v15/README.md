@@ -173,3 +173,11 @@ format. Point `COMMA_ARCHIVE_ROOT` at a development copy of the archive state
 to test saved maps. The preview reads saved history and cached GPS. Live
 discovery, GPS backfill, and the upload queue still use the deployed Python
 server. Use the normal static build and launcher for production archival.
+
+To exercise the complete HTTP interface on a 3X, stage a Linux ARM64 Node.js
+runtime and the server build, then start the service with
+`COMMA_ARCHIVE_SERVER=sveltekit`. The SvelteKit server starts the local worker
+automatically. The worker uses stdin and stdout for requests, takes the existing
+SQLite state lock, and retains the existing drive discovery and upload recovery
+logic. The opt-in server and the legacy server cannot share the same live state
+directory. The normal managed launcher still selects the Python server.
