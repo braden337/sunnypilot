@@ -20,6 +20,7 @@ from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware.hw import Paths
 
+from openpilot.sunnypilot.system.drive_archive_power import on_bench_power
 from openpilot.sunnypilot.system.params_migration import run_migration
 
 
@@ -162,8 +163,9 @@ def manager_thread() -> None:
 
     # Allow selected receiver processes to acquire GPS before recording starts.
     ignition_live = ignition and sm.alive['pandaStates'] and sm.valid['pandaStates']
+    offroad_power = not started and (ignition_live or (not PC and on_bench_power()))
     ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore,
-                   ignition=ignition_live)
+                   offroad_power=offroad_power)
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)
