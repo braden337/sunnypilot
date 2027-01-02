@@ -24,6 +24,10 @@ class HomeLayoutSP(HomeLayout):
   def _render_home_content(self):
     self._archive_dashboard.render(self.content_rect)
 
+  def hide_event(self):
+    self._archive_dashboard.reset()
+    super().hide_event()
+
   def _render_header(self):
     font = gui_app.font(FontWeight.MEDIUM)
 
