@@ -160,7 +160,10 @@ def manager_thread() -> None:
     started_prev = started
     ignition_prev = ignition
 
-    ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore)
+    # Allow selected receiver processes to acquire GPS before recording starts.
+    ignition_live = ignition and sm.alive['pandaStates'] and sm.valid['pandaStates']
+    ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore,
+                   ignition=ignition_live)
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)

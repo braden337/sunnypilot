@@ -56,6 +56,7 @@ def join_process(process: Process, timeout: float) -> None:
 
 class ManagerProcess(ABC):
   daemon = False
+  run_on_ignition = False
   should_run: Callable[[bool, Params, car.CarParams], bool]
   proc: Process | None = None
   enabled = True
@@ -156,11 +157,12 @@ class NativeProcess(ManagerProcess):
 class PythonProcess(ManagerProcess):
   launcher: Callable[..., None]
 
-  def __init__(self, name, module, should_run, enabled=True):
+  def __init__(self, name, module, should_run, enabled=True, *, run_on_ignition=False):
     self.name = name
     self.module = module
     self.should_run = should_run
     self.enabled = enabled
+    self.run_on_ignition = run_on_ignition
     self.launcher = launcher
 
   def start(self) -> None:
@@ -218,13 +220,14 @@ class DaemonProcess(ManagerProcess):
 
 
 def ensure_running(procs: ValuesView[ManagerProcess], started: bool, params: Params, CP: car.CarParams,
-                   not_run: list[str] | None=None) -> list[ManagerProcess]:
+                   not_run: list[str] | None=None, *, ignition: bool=False) -> list[ManagerProcess]:
   if not_run is None:
     not_run = []
 
   running = []
   for p in procs:
-    if p.enabled and p.name not in not_run and p.should_run(started, params, CP):
+    process_started = started or (ignition and p.run_on_ignition)
+    if p.enabled and p.name not in not_run and p.should_run(process_started, params, CP):
       running.append(p)
     else:
       p.stop(block=False)
