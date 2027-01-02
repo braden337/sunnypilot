@@ -95,7 +95,10 @@ def continuous_frame_join(previous, current):
     if "clock_phase_ns" in previous and "clock_phase_ns" in current:
         # V14 validates each segment's capture clock separately. Compare
         # stable phases across the join, rather than noisy individual EOFs.
-        return abs(current["clock_phase_ns"] - previous["clock_phase_ns"]) <= 25_000_000
+        if abs(current["clock_phase_ns"] - previous["clock_phase_ns"]) <= 25_000_000:
+            return True
+        # Gradual drift can separate segment medians despite a clean boundary.
+        return abs(elapsed - step * 50_000_000) <= 2_000_000
     return abs(elapsed - step * 50000000) <= 10000000
 
 

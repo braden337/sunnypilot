@@ -21,6 +21,8 @@ FRAME_PERIOD_NS = 50_000_000
 MAX_FRAME_PHASE_NS = FRAME_PERIOD_NS
 MAX_SUSTAINED_PHASE_NS = FRAME_PERIOD_NS // 2
 PHASE_WINDOW_FRAMES = 20
+MAX_SMOOTH_DRIFT_NS = 250_000_000
+MAX_DRIFT_PER_FRAME_NS = 2_000_000
 
 
 @lru_cache(maxsize=64)
@@ -157,7 +159,12 @@ def frame_timeline(frames, number, allow_gaps):
     # Individual EOF times can jitter and compensate on the next frame. Check
     # the stable frame-ID clock and require a bounded, monotonic capture
     # timeline. A sustained phase shift is a different problem from jitter.
-    if any(abs(phase - center) > MAX_FRAME_PHASE_NS for phase in phases):
+    outside_clock = any(abs(phase - center) > MAX_FRAME_PHASE_NS for phase in phases)
+    smooth_drift = outside_clock and max(phases) - min(phases) <= MAX_SMOOTH_DRIFT_NS and all(
+        abs(after - before) <= MAX_DRIFT_PER_FRAME_NS * (next_frame[0] - previous_frame[0])
+        for before, after, previous_frame, next_frame in zip(phases, phases[1:], frames, frames[1:])
+    )
+    if outside_clock and not smooth_drift:
         raise ValueError(f"Segment {number}: camera timestamp is outside the frame-ID clock")
     # Compare neighboring windows so smooth drift within the bounded
     # frame-ID clock does not look like a jump. Slide the boundary so an
@@ -165,7 +172,7 @@ def frame_timeline(frames, number, allow_gaps):
     window = PHASE_WINDOW_FRAMES
     local_phases = [median_low(phases[start:start + window])
                     for start in range(len(phases) - window + 1)]
-    if any(abs(after - before) > MAX_SUSTAINED_PHASE_NS
+    if not smooth_drift and any(abs(after - before) > MAX_SUSTAINED_PHASE_NS
            for before, after in zip(local_phases, local_phases[window:])):
         raise ValueError(f"Segment {number}: camera clock has a sustained timing discontinuity")
 
